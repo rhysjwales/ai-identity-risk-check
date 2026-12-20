@@ -83,7 +83,7 @@ Get-MgOauth2PermissionGrant -All |
 
 ### Option B: Microsoft Graph REST API / Graph Explorer
 
-Run read-only `GET` queries in [Microsoft Graph Explorer](https://developer.microsoft.com/graph/graph-explorer) and paste the JSON response (`{ "value": [...] }`) directly into Tab 1:
+Run read-only `GET` queries in Microsoft Graph Explorer and paste the JSON response (`{ "value": [...] }`) directly into Tab 1:
 
 - Service principals:
   `GET https://graph.microsoft.com/v1.0/servicePrincipals?$select=id,appId,displayName,servicePrincipalType,verifiedPublisher,passwordCredentials&$top=999`
@@ -113,6 +113,14 @@ npm run build
 # Preview the built static site locally
 npm run preview
 ```
+
+## Documentation
+
+- [Security Policy](./SECURITY.md) - Client-side privacy model, strict CSP, zero-storage guarantee, DevTools verification steps, and reporting security issues.
+- [Microsoft Entra Export Guide](./docs/entra-export-guide.md) - PowerShell, CSV, and Graph Explorer export walkthroughs, accepted columns/fields, and troubleshooting.
+- [Entra Risk Rules Reference](./docs/rules-reference.md) - Complete reference of every deterministic rule, severity, remediation step, and mapped Microsoft Graph `appRoleId` GUID.
+- [UK PII & AI Prompt Redaction Guide](./docs/pii-redaction-guide.md) - Categories, token formats, supported UK patterns, false-positive guards, category toggles, and the in-memory Restore Tokens workflow.
+- [Architecture & Privacy Overview](./docs/architecture-and-privacy.md) - Technical stack, repository layout, build/test pipeline, GitHub Pages deployment, and offline-use instructions.
 
 ## Deployment
 
