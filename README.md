@@ -1,0 +1,119 @@
+# AI & Identity Risk Check
+
+A 100% client-side, offline-safe, zero-data-sent web tool for reviewing Microsoft Entra OAuth consent exports and sanitising UK personally identifiable information (PII) before pasting prompts into AI tools.
+
+Built for [github.com/rhysjwales](https://github.com/rhysjwales) and [rhysj.wales](https://rhysj.wales).
+
+## Privacy & Security Guarantees
+
+- **100% local execution:** All parsing, rule evaluation, redaction, and Markdown report generation happen strictly in browser memory.
+- **Zero network requests:** No backend APIs, no telemetry, no analytics, and no external CDN fonts or scripts.
+- **Strict Content Security Policy (CSP):** `index.html` enforces `default-src 'self'; connect-src 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self';`.
+- **No browser persistence:** User inputs, analysis results, and light/dark theme state are never written to `localStorage`, `sessionStorage`, `IndexedDB`, or cookies. Refreshing the page clears everything from memory.
+- **Offline-safe:** Once loaded, the application continues to operate with your network disconnected.
+
+## Features
+
+### 1. Entra & OAuth Consent Export Checker (`src/rules/entraRules.ts`)
+
+Upload or paste JSON or CSV exports of Microsoft Entra `servicePrincipals`, `oauth2PermissionGrants`, or `appRoleAssignments` (or click **Load Sample Tenant Export** to try a fictional tenant export).
+
+Deterministically flags **Critical**, **High**, **Medium**, and **Low** findings with plain-English explanations and concrete remediation steps:
+
+- **Critical:** High-impact directory privilege escalation scopes and app roles: `RoleManagement.ReadWrite.Directory`, `Directory.ReadWrite.All`, `AppRoleAssignment.ReadWrite.All`, and `Application.ReadWrite.All`.
+- **High:** Sensitive data and identity scopes (`Mail.ReadWrite`, `Mail.Read`, `Files.ReadWrite.All`, `User.ReadWrite.All`), `offline_access` paired with sensitive scopes, tenant-wide admin consent (`AllPrincipals`) with sensitive scopes, and active client secrets (`passwordCredentials`) valid for more than 365 days.
+- **Medium:** Unverified application publishers (`verifiedPublisher` missing or `null`) and tenant-wide admin consent (`AllPrincipals`) on baseline scopes.
+- **Low:** Expired client secrets (`passwordCredentials` past `endDateTime`) left on application objects.
+
+Includes one-click **Copy Markdown Report** and **Download Markdown Report** actions for sharing findings in tickets or review documents.
+
+### 2. UK PII & AI Prompt Sanitiser (`src/rules/piiRules.ts`)
+
+Paste raw text, tickets, or logs (or click **Load Sample UK SME Prompt**) to redact sensitive identifiers locally into stable, deterministic numbered tokens (such as `[UK_NINO_1]`, `[EMAIL_1]`, and `[AZURE_GUID_1]`). Identical values reuse the same token so your sanitised prompt preserves context without exposing real data.
+
+Supported categories:
+
+- UK National Insurance numbers (`[UK_NINO_1]`)
+- UK postcodes (`[UK_POSTCODE_1]`)
+- UK sort codes and 8-digit bank account numbers (`[UK_SORT_CODE_1]`, `[UK_BANK_ACCOUNT_1]`)
+- UK phone numbers (`[UK_PHONE_1]`)
+- Email addresses (`[EMAIL_1]`)
+- IPv4 addresses (`[IPV4_1]`)
+- Azure / Entra GUIDs (`[AZURE_GUID_1]`)
+- Common API keys and tokens (`sk-`, `ghp_`, `AKIA`, and JWTs as `[API_TOKEN_1]`)
+
+Displays a per-category redaction count breakdown and provides one-click **Copy Sanitised Text**.
+
+## Exporting Data from Microsoft Entra
+
+You can supply individual JSON/CSV files from Microsoft Graph or combine all three collections into a single JSON file (`{ "servicePrincipals": [...], "oauth2PermissionGrants": [...], "appRoleAssignments": [...] }`). Combining them allows the tool to cross-reference service principal display names automatically.
+
+### Option A: Microsoft Graph PowerShell (`Microsoft.Graph`)
+
+Connect with read-only scopes:
+
+```powershell
+Connect-MgGraph -Scopes "Application.Read.All", "Directory.Read.All", "DelegatedPermissionGrant.Read.All"
+```
+
+Export all three datasets into a single combined JSON file (recommended):
+
+```powershell
+$servicePrincipals = Get-MgServicePrincipal -All | Select-Object Id, AppId, DisplayName, ServicePrincipalType, VerifiedPublisher, PasswordCredentials
+$oauth2Grants      = Get-MgOauth2PermissionGrant -All | Select-Object Id, ClientId, ConsentType, PrincipalId, ResourceId, Scope
+$appRoleAssignments = foreach ($sp in $servicePrincipals) {
+  Get-MgServicePrincipalAppRoleAssignment -ServicePrincipalId $sp.Id -All |
+    Select-Object Id, PrincipalId, PrincipalDisplayName, ResourceId, ResourceDisplayName, AppRoleId
+}
+
+[PSCustomObject]@{
+  servicePrincipals      = $servicePrincipals
+  oauth2PermissionGrants = $oauth2Grants
+  appRoleAssignments     = $appRoleAssignments
+} | ConvertTo-Json -Depth 6 | Out-File -FilePath "entra-export.json" -Encoding utf8
+```
+
+Or export an individual CSV (for example, OAuth2 permission grants):
+
+```powershell
+Get-MgOauth2PermissionGrant -All |
+  Select-Object Id, ClientId, ConsentType, PrincipalId, ResourceId, Scope |
+  Export-Csv -Path "oauth2-grants.csv" -NoTypeInformation -Encoding utf8
+```
+
+### Option B: Microsoft Graph REST API / Graph Explorer
+
+Run read-only `GET` queries in [Microsoft Graph Explorer](https://developer.microsoft.com/graph/graph-explorer) and paste the JSON response (`{ "value": [...] }`) directly into Tab 1:
+
+- Service principals:
+  `GET https://graph.microsoft.com/v1.0/servicePrincipals?$select=id,appId,displayName,servicePrincipalType,verifiedPublisher,passwordCredentials&$top=999`
+- Delegated OAuth2 permission grants:
+  `GET https://graph.microsoft.com/v1.0/oauth2PermissionGrants?$top=999`
+- Application role assignments for a specific service principal:
+  `GET https://graph.microsoft.com/v1.0/servicePrincipals/{servicePrincipalId}/appRoleAssignments`
+
+## Local Development
+
+Requirements: Node.js 20+ and npm.
+
+```bash
+npm install
+npm run dev
+```
+
+### Testing & Production Build
+
+```bash
+# Run the Vitest unit test suite
+npm run test
+
+# Type-check with TypeScript (strict mode) and build the production bundle
+npm run build
+
+# Preview the built static site locally
+npm run preview
+```
+
+## Deployment
+
+This repository includes `.github/workflows/deploy.yml` configured to test, build with base path `/ai-identity-risk-check/`, and deploy `dist/` automatically to GitHub Pages on pushes to `main`.
