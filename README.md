@@ -16,7 +16,7 @@ Built for [github.com/rhysjwales](https://github.com/rhysjwales) and [rhysj.wale
 
 ### 1. Entra & OAuth Consent Export Checker (`src/rules/entraRules.ts`)
 
-Upload or paste JSON or CSV exports of Microsoft Entra `servicePrincipals`, `oauth2PermissionGrants`, or `appRoleAssignments` (or click **Load Sample Tenant Export** to try a fictional tenant export).
+Upload or paste JSON (raw arrays, Microsoft Graph OData `{ "value": [...] }` wrappers, or combined exports) or CSV exports (including space- or semicolon-delimited `Scope` columns) of Microsoft Entra `servicePrincipals`, `oauth2PermissionGrants`, or `appRoleAssignments`, or click **Load Sample Tenant Export** to try a fictional tenant export. Built-in Microsoft Graph `appRoleId` GUID lookup ensures raw `appRoleAssignments` exports containing only GUIDs resolve and flag accurately.
 
 Deterministically flags **Critical**, **High**, **Medium**, and **Low** findings with plain-English explanations and concrete remediation steps:
 
@@ -25,24 +25,24 @@ Deterministically flags **Critical**, **High**, **Medium**, and **Low** findings
 - **Medium:** Unverified application publishers (`verifiedPublisher` missing or `null`) and tenant-wide admin consent (`AllPrincipals`) on baseline scopes.
 - **Low:** Expired client secrets (`passwordCredentials` past `endDateTime`) left on application objects.
 
-Includes one-click **Copy Markdown Report** and **Download Markdown Report** actions for sharing findings in tickets or review documents.
+Includes severity filter pills (`All`, `Critical`, `High`, `Medium`, `Low`), a quick search box above the findings list, clear error messages for malformed JSON/CSV files, and one-click **Copy Markdown Report** and **Download Markdown Report** actions.
 
 ### 2. UK PII & AI Prompt Sanitiser (`src/rules/piiRules.ts`)
 
-Paste raw text, tickets, or logs (or click **Load Sample UK SME Prompt**) to redact sensitive identifiers locally into stable, deterministic numbered tokens (such as `[UK_NINO_1]`, `[EMAIL_1]`, and `[AZURE_GUID_1]`). Identical values reuse the same token so your sanitised prompt preserves context without exposing real data.
+Paste raw text, tickets, or logs (or click **Load Sample UK SME Prompt**) to redact sensitive identifiers locally into stable, deterministic numbered tokens (such as `[UK_NINO_1]`, `[EMAIL_1]`, and `[AZURE_GUID_1]`). Identical values reuse the same token so your sanitised prompt preserves context without exposing real data, with built-in false-positive guards for ordinary dates, invoice IDs, and software version numbers.
 
-Supported categories:
+Supported categories (each individually toggleable via checkboxes):
 
 - UK National Insurance numbers (`[UK_NINO_1]`)
-- UK postcodes (`[UK_POSTCODE_1]`)
-- UK sort codes and 8-digit bank account numbers (`[UK_SORT_CODE_1]`, `[UK_BANK_ACCOUNT_1]`)
-- UK phone numbers (`[UK_PHONE_1]`)
+- UK postcodes, spaced and unspaced (`[UK_POSTCODE_1]`)
+- UK sort codes (with dashes or spaces) and 8-digit bank account numbers (`[UK_SORT_CODE_1]`, `[UK_BANK_ACCOUNT_1]`)
+- UK landlines, `+44`, and `07` mobile phone numbers (`[UK_PHONE_1]`)
 - Email addresses (`[EMAIL_1]`)
 - IPv4 addresses (`[IPV4_1]`)
 - Azure / Entra GUIDs (`[AZURE_GUID_1]`)
 - Common API keys and tokens (`sk-`, `ghp_`, `AKIA`, and JWTs as `[API_TOKEN_1]`)
 
-Displays a per-category redaction count breakdown and provides one-click **Copy Sanitised Text**.
+Displays a per-category redaction count breakdown, provides one-click **Copy Sanitised Text**, and includes an in-memory **Restore Tokens** panel (zero browser storage) to paste an AI's redacted reply and swap placeholders back to their original values locally.
 
 ## Exporting Data from Microsoft Entra
 

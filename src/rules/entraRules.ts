@@ -115,6 +115,13 @@ export const MICROSOFT_GRAPH_APP_ROLE_IDS: Record<string, string> = {
   '741f803b-c850-494e-b5df-cde7c675a1ca': 'User.ReadWrite.All',
 };
 
+export function resolveMicrosoftGraphAppRoleId(
+  appRoleId: string
+): string | undefined {
+  const normalised = appRoleId.trim().replace(/^\{|\}$/g, '').toLowerCase();
+  return MICROSOFT_GRAPH_APP_ROLE_IDS[normalised];
+}
+
 const DANGEROUS_SCOPES: Record<string, DangerousScopeRule> = {
   'rolemanagement.readwrite.directory': {
     canonicalName: 'RoleManagement.ReadWrite.Directory',
@@ -248,16 +255,22 @@ function isSensitiveScope(scope: string): boolean {
   return lower in DANGEROUS_SCOPES || ADDITIONAL_SENSITIVE_SCOPES.has(lower);
 }
 
+interface CsvParseOutcome {
+  records: Record<string, string>[];
+  error?: string;
+}
+
 /**
  * RFC 4180 compliant CSV parser supporting quoted fields, embedded commas,
- * escaped double quotes, and multiline values.
+ * escaped double quotes, multiline values, and malformed quote detection.
  */
-export function parseCsvRecords(input: string): Record<string, string>[] {
+function parseCsvWithValidation(input: string): CsvParseOutcome {
   const cleaned = input.replace(/^\uFEFF/, '');
   const rows: string[][] = [];
   let currentRow: string[] = [];
   let currentField = '';
   let inQuotes = false;
+  let fieldJustClosedQuote = false;
 
   for (let i = 0; i < cleaned.length; i += 1) {
     const ch = cleaned[i];
@@ -269,10 +282,46 @@ export function parseCsvRecords(input: string): Record<string, string>[] {
         i += 1;
       } else if (ch === '"') {
         inQuotes = false;
+        fieldJustClosedQuote = true;
       } else {
         currentField += ch;
       }
+    } else if (fieldJustClosedQuote) {
+      if (ch === ',') {
+        currentRow.push(currentField);
+        currentField = '';
+        fieldJustClosedQuote = false;
+      } else if (ch === '\r' && next === '\n') {
+        currentRow.push(currentField);
+        rows.push(currentRow);
+        currentRow = [];
+        currentField = '';
+        fieldJustClosedQuote = false;
+        i += 1;
+      } else if (ch === '\n' || ch === '\r') {
+        currentRow.push(currentField);
+        rows.push(currentRow);
+        currentRow = [];
+        currentField = '';
+        fieldJustClosedQuote = false;
+      } else if (ch === ' ' || ch === '\t') {
+        // Ignore trailing whitespace after a closing quote
+      } else {
+        return {
+          records: [],
+          error:
+            'Malformed CSV export: unexpected characters appeared immediately after a closing double quote.',
+        };
+      }
     } else if (ch === '"') {
+      if (currentField.trim().length > 0) {
+        return {
+          records: [],
+          error:
+            'Malformed CSV export: unexpected double quote inside an unquoted field. Wrap the field in double quotes and escape internal quotes as "".',
+        };
+      }
+      currentField = '';
       inQuotes = true;
     } else if (ch === ',') {
       currentRow.push(currentField);
@@ -288,9 +337,17 @@ export function parseCsvRecords(input: string): Record<string, string>[] {
       rows.push(currentRow);
       currentRow = [];
       currentField = '';
+      fieldJustClosedQuote = false;
     } else {
       currentField += ch;
     }
+  }
+
+  if (inQuotes) {
+    return {
+      records: [],
+      error: 'Malformed CSV export: unclosed double quote detected.',
+    };
   }
 
   if (currentField.length > 0 || currentRow.length > 0) {
@@ -302,10 +359,21 @@ export function parseCsvRecords(input: string): Record<string, string>[] {
     row.some((cell) => cell.trim().length > 0)
   );
   if (nonEmptyRows.length < 2) {
-    return [];
+    return {
+      records: [],
+      error:
+        'Unable to parse CSV export. Ensure the file contains a header row and at least one data row.',
+    };
   }
 
   const headers = nonEmptyRows[0].map((header) => header.trim());
+  if (!headers.some((header) => header.length > 0)) {
+    return {
+      records: [],
+      error: 'Malformed CSV export: header row contains no column names.',
+    };
+  }
+
   const records: Record<string, string>[] = [];
 
   for (let r = 1; r < nonEmptyRows.length; r += 1) {
@@ -319,7 +387,15 @@ export function parseCsvRecords(input: string): Record<string, string>[] {
     records.push(obj);
   }
 
-  return records;
+  return { records };
+}
+
+/**
+ * RFC 4180 compliant CSV parser supporting quoted fields, embedded commas,
+ * escaped double quotes, and multiline values.
+ */
+export function parseCsvRecords(input: string): Record<string, string>[] {
+  return parseCsvWithValidation(input).records;
 }
 
 interface NormalisedExport {
@@ -329,14 +405,20 @@ interface NormalisedExport {
   warnings: string[];
 }
 
-function getField(
-  record: Record<string, unknown>,
-  candidates: string[]
-): unknown {
+function buildNormalisedKeyMap(
+  record: Record<string, unknown>
+): Map<string, unknown> {
   const keyMap = new Map<string, unknown>();
   for (const [k, v] of Object.entries(record)) {
     keyMap.set(normaliseKey(k), v);
   }
+  return keyMap;
+}
+
+function getFieldFromMap(
+  keyMap: Map<string, unknown>,
+  candidates: string[]
+): unknown {
   for (const candidate of candidates) {
     const found = keyMap.get(normaliseKey(candidate));
     if (found !== undefined && found !== '') {
@@ -347,9 +429,9 @@ function getField(
 }
 
 function normalisePasswordCredentials(
-  record: Record<string, unknown>
+  keyMap: Map<string, unknown>
 ): PasswordCredential[] {
-  const rawCreds = getField(record, ['passwordCredentials', 'secrets']);
+  const rawCreds = getFieldFromMap(keyMap, ['passwordCredentials', 'secrets']);
   if (Array.isArray(rawCreds)) {
     return rawCreds.filter(
       (item): item is PasswordCredential =>
@@ -371,7 +453,7 @@ function normalisePasswordCredentials(
 
   // Support flattened CSV columns such as passwordCredentials.endDateTime or secretEndDateTime
   const flatEnd = asNonEmptyString(
-    getField(record, [
+    getFieldFromMap(keyMap, [
       'passwordCredentials.endDateTime',
       'secretEndDateTime',
       'credentialEndDateTime',
@@ -379,7 +461,7 @@ function normalisePasswordCredentials(
     ])
   );
   const flatStart = asNonEmptyString(
-    getField(record, [
+    getFieldFromMap(keyMap, [
       'passwordCredentials.startDateTime',
       'secretStartDateTime',
       'credentialStartDateTime',
@@ -387,14 +469,14 @@ function normalisePasswordCredentials(
     ])
   );
   const flatName = asNonEmptyString(
-    getField(record, [
+    getFieldFromMap(keyMap, [
       'passwordCredentials.displayName',
       'secretDisplayName',
       'credentialDisplayName',
     ])
   );
   const flatKeyId = asNonEmptyString(
-    getField(record, ['passwordCredentials.keyId', 'keyId'])
+    getFieldFromMap(keyMap, ['passwordCredentials.keyId', 'keyId'])
   );
 
   if (flatEnd || flatStart) {
@@ -412,9 +494,9 @@ function normalisePasswordCredentials(
 }
 
 function normaliseVerifiedPublisher(
-  record: Record<string, unknown>
+  keyMap: Map<string, unknown>
 ): VerifiedPublisher | null {
-  const raw = getField(record, ['verifiedPublisher']);
+  const raw = getFieldFromMap(keyMap, ['verifiedPublisher']);
   if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
     const vp = raw as Record<string, unknown>;
     return {
@@ -444,13 +526,13 @@ function normaliseVerifiedPublisher(
   }
 
   const flatName = asNonEmptyString(
-    getField(record, [
+    getFieldFromMap(keyMap, [
       'verifiedPublisher.displayName',
       'verifiedPublisherDisplayName',
     ])
   );
   const flatId = asNonEmptyString(
-    getField(record, [
+    getFieldFromMap(keyMap, [
       'verifiedPublisher.verifiedPublisherId',
       'verifiedPublisherId',
     ])
@@ -470,13 +552,14 @@ function classifyAndCollectRecord(
   bucket: NormalisedExport,
   forcedType?: EntraRecordType
 ): void {
+  const keyMap = buildNormalisedKeyMap(raw);
   const odataType = asNonEmptyString(raw['@odata.type'])?.toLowerCase() ?? '';
-  const hasConsentType = getField(raw, ['consentType']) !== undefined;
-  const hasScope = getField(raw, ['scope', 'scopes']) !== undefined;
-  const hasClientId = getField(raw, ['clientId']) !== undefined;
-  const hasAppRoleId = getField(raw, ['appRoleId', 'appRoleName']) !== undefined;
+  const hasConsentType = getFieldFromMap(keyMap, ['consentType']) !== undefined;
+  const hasScope = getFieldFromMap(keyMap, ['scope', 'scopes']) !== undefined;
+  const hasAppRoleId =
+    getFieldFromMap(keyMap, ['appRoleId', 'appRoleName']) !== undefined;
   const hasServicePrincipalFields =
-    getField(raw, [
+    getFieldFromMap(keyMap, [
       'servicePrincipalType',
       'verifiedPublisher',
       'verifiedPublisher.displayName',
@@ -488,92 +571,125 @@ function classifyAndCollectRecord(
       'appOwnerOrganizationId',
       'publisherName',
     ]) !== undefined ||
-    (getField(raw, ['appId']) !== undefined &&
+    (getFieldFromMap(keyMap, ['appId']) !== undefined &&
       !hasConsentType &&
-      !hasAppRoleId);
+      !hasAppRoleId &&
+      !hasScope);
 
-  const isOAuthGrant =
-    forcedType === 'oauth2PermissionGrant' ||
-    odataType.includes('oauth2permissiongrant') ||
-    hasConsentType ||
-    (hasClientId && hasScope);
+  const isOAuthGrant = forcedType
+    ? forcedType === 'oauth2PermissionGrant'
+    : odataType.includes('oauth2permissiongrant') ||
+      hasConsentType ||
+      (hasScope && !hasAppRoleId);
 
-  const isAppRoleAssignment =
-    forcedType === 'appRoleAssignment' ||
-    odataType.includes('approleassignment') ||
-    hasAppRoleId;
+  const isAppRoleAssignment = forcedType
+    ? forcedType === 'appRoleAssignment'
+    : odataType.includes('approleassignment') || hasAppRoleId;
 
-  const isServicePrincipal =
-    forcedType === 'servicePrincipal' ||
-    odataType.includes('serviceprincipal') ||
-    hasServicePrincipalFields;
+  const isServicePrincipal = forcedType
+    ? forcedType === 'servicePrincipal'
+    : odataType.includes('serviceprincipal') || hasServicePrincipalFields;
 
   if (isServicePrincipal) {
     bucket.servicePrincipals.push({
-      id: asNonEmptyString(getField(raw, ['id', 'objectId', 'servicePrincipalId'])),
-      appId: asNonEmptyString(getField(raw, ['appId', 'applicationId'])),
+      id: asNonEmptyString(
+        getFieldFromMap(keyMap, ['id', 'objectId', 'servicePrincipalId'])
+      ),
+      appId: asNonEmptyString(
+        getFieldFromMap(keyMap, ['appId', 'applicationId'])
+      ),
       displayName: asNonEmptyString(
-        getField(raw, ['displayName', 'appDisplayName', 'name'])
+        getFieldFromMap(keyMap, ['displayName', 'appDisplayName', 'name'])
       ),
       servicePrincipalType: asNonEmptyString(
-        getField(raw, ['servicePrincipalType'])
+        getFieldFromMap(keyMap, ['servicePrincipalType'])
       ),
       appOwnerOrganizationId:
-        asNonEmptyString(getField(raw, ['appOwnerOrganizationId'])) ?? null,
-      publisherName: asNonEmptyString(getField(raw, ['publisherName'])) ?? null,
-      verifiedPublisher: normaliseVerifiedPublisher(raw),
-      passwordCredentials: normalisePasswordCredentials(raw),
+        asNonEmptyString(getFieldFromMap(keyMap, ['appOwnerOrganizationId'])) ??
+        null,
+      publisherName:
+        asNonEmptyString(getFieldFromMap(keyMap, ['publisherName'])) ?? null,
+      verifiedPublisher: normaliseVerifiedPublisher(keyMap),
+      passwordCredentials: normalisePasswordCredentials(keyMap),
     });
   }
 
   if (isOAuthGrant) {
+    const rawScope = getFieldFromMap(keyMap, ['scope']);
     bucket.oauth2PermissionGrants.push({
-      id: asNonEmptyString(getField(raw, ['id'])),
+      id: asNonEmptyString(getFieldFromMap(keyMap, ['id'])),
       clientId: asNonEmptyString(
-        getField(raw, ['clientId', 'servicePrincipalId'])
+        getFieldFromMap(keyMap, ['clientId', 'servicePrincipalId'])
       ),
-      appId: asNonEmptyString(getField(raw, ['appId'])),
+      appId: asNonEmptyString(getFieldFromMap(keyMap, ['appId'])),
       appDisplayName: asNonEmptyString(
-        getField(raw, ['appDisplayName', 'clientDisplayName', 'displayName'])
+        getFieldFromMap(keyMap, [
+          'appDisplayName',
+          'clientDisplayName',
+          'displayName',
+        ])
       ),
-      consentType: asNonEmptyString(getField(raw, ['consentType'])),
-      principalId: asNonEmptyString(getField(raw, ['principalId'])) ?? null,
-      resourceId: asNonEmptyString(getField(raw, ['resourceId'])),
+      consentType: asNonEmptyString(getFieldFromMap(keyMap, ['consentType'])),
+      principalId:
+        asNonEmptyString(getFieldFromMap(keyMap, ['principalId'])) ?? null,
+      resourceId: asNonEmptyString(getFieldFromMap(keyMap, ['resourceId'])),
       resourceDisplayName: asNonEmptyString(
-        getField(raw, ['resourceDisplayName'])
+        getFieldFromMap(keyMap, ['resourceDisplayName'])
       ),
-      scope:
-        typeof getField(raw, ['scope']) === 'string'
-          ? (getField(raw, ['scope']) as string)
-          : undefined,
-      scopes: getField(raw, ['scopes']) as string | string[] | undefined,
+      scope: typeof rawScope === 'string' ? rawScope : undefined,
+      scopes: getFieldFromMap(keyMap, ['scopes']) as
+        | string
+        | string[]
+        | undefined,
     });
   }
 
   if (isAppRoleAssignment) {
     bucket.appRoleAssignments.push({
-      id: asNonEmptyString(getField(raw, ['id'])),
+      id: asNonEmptyString(getFieldFromMap(keyMap, ['id'])),
       principalId: asNonEmptyString(
-        getField(raw, ['principalId', 'servicePrincipalId'])
+        getFieldFromMap(keyMap, ['principalId', 'servicePrincipalId'])
       ),
       principalDisplayName: asNonEmptyString(
-        getField(raw, ['principalDisplayName', 'appDisplayName', 'displayName'])
+        getFieldFromMap(keyMap, [
+          'principalDisplayName',
+          'appDisplayName',
+          'displayName',
+        ])
       ),
-      appId: asNonEmptyString(getField(raw, ['appId'])),
-      resourceId: asNonEmptyString(getField(raw, ['resourceId'])),
+      appId: asNonEmptyString(getFieldFromMap(keyMap, ['appId'])),
+      resourceId: asNonEmptyString(getFieldFromMap(keyMap, ['resourceId'])),
       resourceDisplayName: asNonEmptyString(
-        getField(raw, ['resourceDisplayName'])
+        getFieldFromMap(keyMap, ['resourceDisplayName'])
       ),
-      appRoleId: asNonEmptyString(getField(raw, ['appRoleId'])),
+      appRoleId: asNonEmptyString(getFieldFromMap(keyMap, ['appRoleId'])),
       appRoleName: asNonEmptyString(
-        getField(raw, ['appRoleName', 'roleName', 'permission'])
+        getFieldFromMap(keyMap, ['appRoleName', 'roleName', 'permission'])
       ),
-      scope: asNonEmptyString(getField(raw, ['scope'])),
+      scope: asNonEmptyString(getFieldFromMap(keyMap, ['scope'])),
     });
   }
 }
 
-function extractRecordsFromJson(parsed: unknown): NormalisedExport {
+function extractArrayOrODataValue(section: unknown): unknown[] | null {
+  if (Array.isArray(section)) {
+    return section;
+  }
+  if (section && typeof section === 'object' && !Array.isArray(section)) {
+    const wrapped = (section as Record<string, unknown>).value;
+    if (Array.isArray(wrapped)) {
+      return wrapped;
+    }
+  }
+  return null;
+}
+
+interface JsonExtractionOutcome {
+  bucket: NormalisedExport;
+  error?: string;
+}
+
+function extractRecordsFromJson(parsed: unknown): JsonExtractionOutcome {
   const bucket: NormalisedExport = {
     servicePrincipals: [],
     oauth2PermissionGrants: [],
@@ -581,88 +697,111 @@ function extractRecordsFromJson(parsed: unknown): NormalisedExport {
     warnings: [],
   };
 
+  if (parsed === null || typeof parsed !== 'object') {
+    return {
+      bucket,
+      error:
+        'Unable to parse JSON export: expected a JSON object or array of Entra records.',
+    };
+  }
+
   if (Array.isArray(parsed)) {
     for (const item of parsed) {
       if (item && typeof item === 'object' && !Array.isArray(item)) {
         classifyAndCollectRecord(item as Record<string, unknown>, bucket);
       }
     }
-    return bucket;
+    return { bucket };
   }
 
-  if (parsed && typeof parsed === 'object') {
-    const obj = parsed as Record<string, unknown>;
+  const obj = parsed as Record<string, unknown>;
 
-    if (Array.isArray(obj.value)) {
-      const context = asNonEmptyString(obj['@odata.context'])?.toLowerCase() ?? '';
-      let forcedType: EntraRecordType | undefined;
-      if (context.includes('serviceprincipals')) {
-        forcedType = 'servicePrincipal';
-      } else if (context.includes('oauth2permissiongrants')) {
-        forcedType = 'oauth2PermissionGrant';
-      } else if (context.includes('approleassignments')) {
-        forcedType = 'appRoleAssignment';
+  if ('value' in obj) {
+    if (!Array.isArray(obj.value)) {
+      return {
+        bucket,
+        error:
+          'Malformed Microsoft Graph OData wrapper: expected the "value" property to be an array.',
+      };
+    }
+
+    if (obj.value.length === 0) {
+      return {
+        bucket,
+        error:
+          'The Microsoft Graph OData wrapper contains an empty "value" array with no records to analyse.',
+      };
+    }
+
+    const context =
+      asNonEmptyString(obj['@odata.context'])?.toLowerCase() ?? '';
+    let forcedType: EntraRecordType | undefined;
+    // Check sub-collections before servicePrincipals because Graph URLs look like
+    // "$metadata#servicePrincipals('...')/appRoleAssignments"
+    if (context.includes('approleassignments')) {
+      forcedType = 'appRoleAssignment';
+    } else if (context.includes('oauth2permissiongrants')) {
+      forcedType = 'oauth2PermissionGrant';
+    } else if (context.includes('serviceprincipals')) {
+      forcedType = 'servicePrincipal';
+    }
+
+    for (const item of obj.value) {
+      if (item && typeof item === 'object' && !Array.isArray(item)) {
+        classifyAndCollectRecord(
+          item as Record<string, unknown>,
+          bucket,
+          forcedType
+        );
       }
+    }
+    return { bucket };
+  }
 
-      for (const item of obj.value) {
+  const spItems = extractArrayOrODataValue(obj.servicePrincipals);
+  const grantItems = extractArrayOrODataValue(obj.oauth2PermissionGrants);
+  const roleItems = extractArrayOrODataValue(obj.appRoleAssignments);
+
+  if (spItems || grantItems || roleItems) {
+    if (spItems) {
+      for (const item of spItems) {
         if (item && typeof item === 'object' && !Array.isArray(item)) {
           classifyAndCollectRecord(
             item as Record<string, unknown>,
             bucket,
-            forcedType
+            'servicePrincipal'
           );
         }
       }
-      return bucket;
     }
-
-    const hasCombinedSections =
-      Array.isArray(obj.servicePrincipals) ||
-      Array.isArray(obj.oauth2PermissionGrants) ||
-      Array.isArray(obj.appRoleAssignments);
-
-    if (hasCombinedSections) {
-      if (Array.isArray(obj.servicePrincipals)) {
-        for (const item of obj.servicePrincipals) {
-          if (item && typeof item === 'object' && !Array.isArray(item)) {
-            classifyAndCollectRecord(
-              item as Record<string, unknown>,
-              bucket,
-              'servicePrincipal'
-            );
-          }
+    if (grantItems) {
+      for (const item of grantItems) {
+        if (item && typeof item === 'object' && !Array.isArray(item)) {
+          classifyAndCollectRecord(
+            item as Record<string, unknown>,
+            bucket,
+            'oauth2PermissionGrant'
+          );
         }
       }
-      if (Array.isArray(obj.oauth2PermissionGrants)) {
-        for (const item of obj.oauth2PermissionGrants) {
-          if (item && typeof item === 'object' && !Array.isArray(item)) {
-            classifyAndCollectRecord(
-              item as Record<string, unknown>,
-              bucket,
-              'oauth2PermissionGrant'
-            );
-          }
-        }
-      }
-      if (Array.isArray(obj.appRoleAssignments)) {
-        for (const item of obj.appRoleAssignments) {
-          if (item && typeof item === 'object' && !Array.isArray(item)) {
-            classifyAndCollectRecord(
-              item as Record<string, unknown>,
-              bucket,
-              'appRoleAssignment'
-            );
-          }
-        }
-      }
-      return bucket;
     }
-
-    // Single object export
-    classifyAndCollectRecord(obj, bucket);
+    if (roleItems) {
+      for (const item of roleItems) {
+        if (item && typeof item === 'object' && !Array.isArray(item)) {
+          classifyAndCollectRecord(
+            item as Record<string, unknown>,
+            bucket,
+            'appRoleAssignment'
+          );
+        }
+      }
+    }
+    return { bucket };
   }
 
-  return bucket;
+  // Single object export
+  classifyAndCollectRecord(obj, bucket);
+  return { bucket };
 }
 
 function emptyResult(
@@ -712,7 +851,11 @@ export function analyseEntraExport(
   if (looksLikeJson) {
     try {
       const parsed: unknown = JSON.parse(trimmed);
-      normalised = extractRecordsFromJson(parsed);
+      const extracted = extractRecordsFromJson(parsed);
+      if (extracted.error) {
+        return emptyResult('json', extracted.error);
+      }
+      normalised = extracted.bucket;
     } catch (err) {
       const message =
         err instanceof Error ? err.message : 'Invalid JSON syntax.';
@@ -720,12 +863,9 @@ export function analyseEntraExport(
     }
   } else {
     format = 'csv';
-    const csvRows = parseCsvRecords(trimmed);
-    if (csvRows.length === 0) {
-      return emptyResult(
-        'csv',
-        'Unable to parse CSV export. Ensure the file contains a header row and at least one data row.'
-      );
+    const csvOutcome = parseCsvWithValidation(trimmed);
+    if (csvOutcome.error) {
+      return emptyResult('csv', csvOutcome.error);
     }
     normalised = {
       servicePrincipals: [],
@@ -733,7 +873,7 @@ export function analyseEntraExport(
       appRoleAssignments: [],
       warnings: [],
     };
-    for (const row of csvRows) {
+    for (const row of csvOutcome.records) {
       classifyAndCollectRecord(row, normalised);
     }
   }
@@ -1012,8 +1152,7 @@ export function analyseEntraExport(
     const resolvedNames = new Set<string>();
 
     if (assignment.appRoleId) {
-      const mapped =
-        MICROSOFT_GRAPH_APP_ROLE_IDS[assignment.appRoleId.toLowerCase()];
+      const mapped = resolveMicrosoftGraphAppRoleId(assignment.appRoleId);
       if (mapped) {
         resolvedNames.add(mapped);
       } else {

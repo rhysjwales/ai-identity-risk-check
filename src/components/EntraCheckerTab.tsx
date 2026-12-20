@@ -15,6 +15,35 @@ const SEVERITIES: readonly RiskSeverity[] = [
   'Low',
 ];
 
+const SEVERITY_FILTER_OPTIONS: readonly (RiskSeverity | 'All')[] = [
+  'All',
+  'Critical',
+  'High',
+  'Medium',
+  'Low',
+];
+
+function filterPillClasses(
+  option: RiskSeverity | 'All',
+  isSelected: boolean
+): string {
+  if (!isSelected) {
+    return 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800';
+  }
+  switch (option) {
+    case 'All':
+      return 'border-indigo-600 bg-indigo-600 text-white dark:border-indigo-500 dark:bg-indigo-500';
+    case 'Critical':
+      return 'border-red-600 bg-red-600 text-white dark:border-red-500 dark:bg-red-500';
+    case 'High':
+      return 'border-orange-500 bg-orange-500 text-white dark:border-orange-500 dark:bg-orange-500';
+    case 'Medium':
+      return 'border-amber-500 bg-amber-500 text-slate-950 dark:border-amber-400 dark:bg-amber-400 dark:text-slate-950';
+    case 'Low':
+      return 'border-sky-600 bg-sky-600 text-white dark:border-sky-500 dark:bg-sky-500';
+  }
+}
+
 function severityBadgeClasses(severity: RiskSeverity): string {
   switch (severity) {
     case 'Critical':
@@ -58,6 +87,7 @@ export function EntraCheckerTab() {
   const [severityFilter, setSeverityFilter] = useState<RiskSeverity | 'All'>(
     'All'
   );
+  const [searchQuery, setSearchQuery] = useState<string>('');
   const [isDragging, setIsDragging] = useState<boolean>(false);
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'error'>(
     'idle'
@@ -73,14 +103,35 @@ export function EntraCheckerTab() {
 
   const filteredFindings = useMemo(() => {
     if (!analysis) return [];
-    if (severityFilter === 'All') return analysis.findings;
-    return analysis.findings.filter((f) => f.severity === severityFilter);
-  }, [analysis, severityFilter]);
+    const trimmedQuery = searchQuery.trim().toLowerCase();
+    return analysis.findings.filter((finding) => {
+      if (severityFilter !== 'All' && finding.severity !== severityFilter) {
+        return false;
+      }
+      if (!trimmedQuery) {
+        return true;
+      }
+      const haystack = [
+        finding.title,
+        finding.appName,
+        finding.appId ?? '',
+        finding.evidence,
+        finding.ruleId,
+        formatRecordType(finding.recordType),
+        finding.explanation,
+        finding.remediation,
+      ]
+        .join(' ')
+        .toLowerCase();
+      return haystack.includes(trimmedQuery);
+    });
+  }, [analysis, severityFilter, searchQuery]);
 
   const handleLoadSample = () => {
     setRawInput(SAMPLE_ENTRA_TENANT_EXPORT);
     setUploadedFileName('sample-cymru-tenant-export.json');
     setSeverityFilter('All');
+    setSearchQuery('');
     setCopyStatus('idle');
   };
 
@@ -88,6 +139,7 @@ export function EntraCheckerTab() {
     setRawInput('');
     setUploadedFileName(null);
     setSeverityFilter('All');
+    setSearchQuery('');
     setCopyStatus('idle');
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
@@ -99,6 +151,7 @@ export function EntraCheckerTab() {
     setRawInput(text);
     setUploadedFileName(file.name);
     setSeverityFilter('All');
+    setSearchQuery('');
     setCopyStatus('idle');
   };
 
@@ -354,11 +407,97 @@ export function EntraCheckerTab() {
             </div>
           </div>
 
+          {analysis.summary.totalFindings > 0 && (
+            <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+              <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                <div
+                  role="group"
+                  aria-label="Filter findings by severity"
+                  className="flex flex-wrap items-center gap-2"
+                >
+                  {SEVERITY_FILTER_OPTIONS.map((option) => {
+                    const count =
+                      option === 'All'
+                        ? analysis.summary.totalFindings
+                        : analysis.summary.countsBySeverity[option];
+                    const isSelected = severityFilter === option;
+                    return (
+                      <button
+                        key={option}
+                        type="button"
+                        aria-pressed={isSelected}
+                        onClick={() => setSeverityFilter(option)}
+                        className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition ${filterPillClasses(option, isSelected)}`}
+                      >
+                        <span>{option}</span>
+                        <span
+                          className={`rounded-full px-1.5 py-0.25 text-[11px] ${
+                            isSelected
+                              ? 'bg-black/15 text-current'
+                              : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
+                          }`}
+                        >
+                          {count}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="flex flex-1 items-center gap-2 lg:max-w-sm">
+                  <label htmlFor="entra-findings-search" className="sr-only">
+                    Search findings
+                  </label>
+                  <div className="relative flex-1">
+                    <input
+                      id="entra-findings-search"
+                      type="search"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      placeholder="Filter by app, scope, GUID, or rule..."
+                      className="w-full rounded-lg border border-slate-300 bg-white py-1.5 pr-8 pl-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
+                    />
+                    {searchQuery && (
+                      <button
+                        type="button"
+                        onClick={() => setSearchQuery('')}
+                        aria-label="Clear search filter"
+                        className="absolute top-1/2 right-2 -translate-y-1/2 rounded px-1 text-xs font-medium text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
+                      >
+                        Clear
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {(severityFilter !== 'All' || searchQuery.trim().length > 0) && (
+                <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5 text-xs text-slate-600 dark:border-slate-800 dark:text-slate-400">
+                  <span>
+                    Showing {filteredFindings.length} of{' '}
+                    {analysis.summary.totalFindings} finding
+                    {analysis.summary.totalFindings === 1 ? '' : 's'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSeverityFilter('All');
+                      setSearchQuery('');
+                    }}
+                    className="font-medium text-indigo-600 hover:underline dark:text-indigo-400"
+                  >
+                    Reset filters
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
           {filteredFindings.length === 0 ? (
             <div className="rounded-xl border border-emerald-200 bg-emerald-50/80 p-6 text-center text-sm text-emerald-900 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-200">
               {analysis.summary.totalFindings === 0
                 ? 'No risky Graph scopes, tenant-wide grants, unverified publishers, or client secret hygiene issues were detected in this export.'
-                : `No ${severityFilter} findings match the selected severity filter.`}
+                : 'No findings match the active severity filter and search query.'}
             </div>
           ) : (
             <div className="space-y-3">

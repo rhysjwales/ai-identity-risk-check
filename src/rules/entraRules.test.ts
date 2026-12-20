@@ -4,6 +4,7 @@ import {
   generateEntraMarkdownReport,
   MICROSOFT_GRAPH_APP_ROLE_IDS,
   parseCsvRecords,
+  resolveMicrosoftGraphAppRoleId,
 } from './entraRules';
 import { SAMPLE_ENTRA_TENANT_EXPORT } from '../data/samples';
 
@@ -71,6 +72,110 @@ describe('entraRules - Dangerous Graph Scopes & App Role Assignments', () => {
     expect(result.summary.appRoleAssignmentsCount).toBe(8);
     expect(result.summary.countsBySeverity.Critical).toBe(4);
     expect(result.summary.countsBySeverity.High).toBe(4);
+  });
+
+  it('resolves real Microsoft Graph OData appRoleAssignments payloads containing only appRoleId GUIDs (including uppercase and braced GUIDs)', () => {
+    expect(
+      resolveMicrosoftGraphAppRoleId('{9E3F62CF-CA93-4989-B6CE-BF83C28F9FE8}')
+    ).toBe('RoleManagement.ReadWrite.Directory');
+    expect(
+      resolveMicrosoftGraphAppRoleId('00000000-0000-0000-0000-000000000000')
+    ).toBeUndefined();
+
+    const payload = JSON.stringify({
+      '@odata.context':
+        "https://graph.microsoft.com/v1.0/$metadata#servicePrincipals('55555555-eeee-4555-8555-555555555555')/appRoleAssignments",
+      value: [
+        {
+          id: 'role-guid-1',
+          principalId: '55555555-eeee-4555-8555-555555555555',
+          principalDisplayName: 'Provisioning Daemon',
+          resourceDisplayName: 'Microsoft Graph',
+          appRoleId: '9E3F62CF-CA93-4989-B6CE-BF83C28F9FE8',
+        },
+        {
+          id: 'role-guid-2',
+          principalId: '55555555-eeee-4555-8555-555555555555',
+          principalDisplayName: 'Provisioning Daemon',
+          resourceDisplayName: 'Microsoft Graph',
+          appRoleId: '{e2a3a72e-5f79-4c64-b1b1-878b674786c9}',
+        },
+        {
+          id: 'role-guid-default',
+          principalId: '55555555-eeee-4555-8555-555555555555',
+          principalDisplayName: 'Provisioning Daemon',
+          resourceDisplayName: 'Microsoft Graph',
+          appRoleId: '00000000-0000-0000-0000-000000000000',
+        },
+      ],
+    });
+
+    const result = analyseEntraExport(payload, { referenceDate: FIXED_DATE });
+    expect(result.error).toBeUndefined();
+    expect(result.summary.servicePrincipalsCount).toBe(0);
+    expect(result.summary.appRoleAssignmentsCount).toBe(3);
+    expect(result.summary.countsBySeverity.Critical).toBe(1);
+    expect(result.summary.countsBySeverity.High).toBe(1);
+    expect(result.findings.map((f) => f.title)).toEqual([
+      'Dangerous application permission assigned: RoleManagement.ReadWrite.Directory',
+      'Dangerous application permission assigned: Mail.ReadWrite',
+    ]);
+  });
+
+  it('supports Microsoft Graph OData { value: [...] } wrappers for servicePrincipals, oauth2PermissionGrants, and nested combined exports', () => {
+    const spOData = JSON.stringify({
+      '@odata.context': 'https://graph.microsoft.com/v1.0/$metadata#servicePrincipals',
+      value: [
+        {
+          id: 'sp-odata-1',
+          appId: 'app-odata-1',
+          displayName: 'OData Unverified App',
+          verifiedPublisher: null,
+        },
+      ],
+    });
+
+    const spResult = analyseEntraExport(spOData, { referenceDate: FIXED_DATE });
+    expect(spResult.error).toBeUndefined();
+    expect(spResult.summary.servicePrincipalsCount).toBe(1);
+    expect(spResult.findings[0].ruleId).toBe('ENTRA-UNVERIFIED-PUBLISHER');
+
+    const nestedCombined = JSON.stringify({
+      servicePrincipals: {
+        value: [
+          {
+            id: 'sp-nested-1',
+            appId: 'app-nested-1',
+            displayName: 'Nested Combined App',
+            verifiedPublisher: {
+              displayName: 'Trusted Vendor Ltd',
+              verifiedPublisherId: '100200',
+            },
+          },
+        ],
+      },
+      oauth2PermissionGrants: {
+        value: [
+          {
+            id: 'grant-nested-1',
+            clientId: 'sp-nested-1',
+            consentType: 'AllPrincipals',
+            scope: 'Files.ReadWrite.All offline_access',
+          },
+        ],
+      },
+    });
+
+    const nestedResult = analyseEntraExport(nestedCombined, {
+      referenceDate: FIXED_DATE,
+    });
+    expect(nestedResult.error).toBeUndefined();
+    expect(nestedResult.summary.servicePrincipalsCount).toBe(1);
+    expect(nestedResult.summary.oauth2PermissionGrantsCount).toBe(1);
+    expect(nestedResult.findings.every((f) => f.appName === 'Nested Combined App')).toBe(
+      true
+    );
+    expect(nestedResult.summary.countsBySeverity.High).toBe(3);
   });
 });
 
@@ -255,10 +360,170 @@ describe('entraRules - CSV parsing, error handling, sample data, and Markdown re
     expect(result.findings.some((f) => f.ruleId === 'ENTRA-SCOPE-MAIL_READWRITE')).toBe(true);
   });
 
-  it('returns clear errors on empty or invalid JSON input', () => {
+  it('parses CSV exports with space-delimited and semicolon-delimited Scope columns', () => {
+    const csv = [
+      'DisplayName,ConsentType,Scope',
+      'Space Delimited App,Principal,Mail.Read Files.ReadWrite.All offline_access',
+      'Semicolon Delimited App,AllPrincipals,Directory.ReadWrite.All;User.ReadWrite.All;offline_access',
+      'Minimal Scope App,,Application.ReadWrite.All; Mail.ReadWrite',
+    ].join('\n');
+
+    const result = analyseEntraExport(csv, { referenceDate: FIXED_DATE });
+    expect(result.format).toBe('csv');
+    expect(result.error).toBeUndefined();
+    expect(result.summary.oauth2PermissionGrantsCount).toBe(3);
+    expect(result.summary.countsBySeverity.Critical).toBe(2);
+    expect(
+      result.findings.some(
+        (f) =>
+          f.appName === 'Semicolon Delimited App' &&
+          f.ruleId === 'ENTRA-SCOPE-DIRECTORY_READWRITE_ALL'
+      )
+    ).toBe(true);
+    expect(
+      result.findings.some(
+        (f) =>
+          f.appName === 'Minimal Scope App' &&
+          f.ruleId === 'ENTRA-SCOPE-APPLICATION_READWRITE_ALL'
+      )
+    ).toBe(true);
+    expect(
+      result.findings.some(
+        (f) =>
+          f.appName === 'Space Delimited App' &&
+          f.ruleId === 'ENTRA-OFFLINE-ACCESS-SENSITIVE'
+      )
+    ).toBe(true);
+  });
+
+  it('returns clear graceful errors on empty, malformed JSON, malformed OData wrappers, and malformed CSV inputs', () => {
     expect(analyseEntraExport('').error).toBeDefined();
-    expect(analyseEntraExport('{ invalid json').error).toContain('Unable to parse JSON');
-    expect(analyseEntraExport('[{"unrelated": 123}]').error).toContain('No recognised');
+    expect(analyseEntraExport('{ invalid json').error).toContain(
+      'Unable to parse JSON'
+    );
+    expect(analyseEntraExport('[{"unrelated": 123}]').error).toContain(
+      'No recognised'
+    );
+    expect(
+      analyseEntraExport(JSON.stringify({ value: 'not-an-array' })).error
+    ).toContain('expected the "value" property to be an array');
+    expect(
+      analyseEntraExport(JSON.stringify({ value: [] })).error
+    ).toContain('empty "value" array');
+
+    // Malformed CSV: unclosed quote
+    const unclosedQuoteCsv = 'DisplayName,Scope\n"Broken App,Mail.Read';
+    expect(analyseEntraExport(unclosedQuoteCsv).error).toContain(
+      'unclosed double quote'
+    );
+
+    // Malformed CSV: trailing characters after closing quote
+    const badAfterQuoteCsv = 'DisplayName,Scope\n"Broken"Extra,Mail.Read';
+    expect(analyseEntraExport(badAfterQuoteCsv).error).toContain(
+      'Malformed CSV export'
+    );
+
+    // Malformed CSV: unescaped quote inside unquoted field
+    const midQuoteCsv = 'DisplayName,Scope\nBroken"App,Mail.Read';
+    expect(analyseEntraExport(midQuoteCsv).error).toContain(
+      'Malformed CSV export'
+    );
+
+    // Header-only CSV
+    expect(analyseEntraExport('DisplayName,Scope').error).toContain(
+      'header row and at least one data row'
+    );
+  });
+
+  it('handles a 500-record mixed Entra export stress test accurately and deterministically', () => {
+    const servicePrincipals = Array.from({ length: 200 }, (_, i) => ({
+      id: `sp-${i}`,
+      appId: `app-${i}`,
+      displayName: `Stress Test App ${String(i).padStart(3, '0')}`,
+      servicePrincipalType: 'Application',
+      verifiedPublisher:
+        i % 2 === 0
+          ? null
+          : {
+              displayName: 'Verified Stress Vendor Ltd',
+              verifiedPublisherId: `vp-${i}`,
+            },
+      passwordCredentials:
+        i % 4 === 0
+          ? [
+              {
+                keyId: `key-${i}`,
+                displayName: `Long Secret ${i}`,
+                startDateTime: '2026-01-01T00:00:00Z',
+                endDateTime: '2028-06-01T00:00:00Z',
+              },
+            ]
+          : i % 4 === 1
+            ? [
+                {
+                  keyId: `key-exp-${i}`,
+                  displayName: `Expired Secret ${i}`,
+                  startDateTime: '2023-01-01T00:00:00Z',
+                  endDateTime: '2024-01-01T00:00:00Z',
+                },
+              ]
+            : [],
+    }));
+
+    const oauth2PermissionGrants = Array.from({ length: 150 }, (_, i) => ({
+      id: `grant-${i}`,
+      clientId: `sp-${i}`,
+      consentType: i % 3 === 0 ? 'AllPrincipals' : 'Principal',
+      scope:
+        i % 3 === 0
+          ? 'Mail.Read offline_access'
+          : i % 3 === 1
+            ? 'Files.ReadWrite.All'
+            : 'openid profile User.Read',
+    }));
+
+    const appRoleAssignments = Array.from({ length: 150 }, (_, i) => ({
+      id: `role-${i}`,
+      principalId: `sp-${i}`,
+      resourceDisplayName: 'Microsoft Graph',
+      appRoleId:
+        i % 3 === 0
+          ? '9e3f62cf-ca93-4989-b6ce-bf83c28f9fe8' // RoleManagement.ReadWrite.Directory (Critical)
+          : i % 3 === 1
+            ? '810c84a8-4a9e-49e6-bf7d-12d183f40d01' // Mail.Read (High)
+            : '00000000-0000-0000-0000-000000000000', // Benign default
+    }));
+
+    const payload = JSON.stringify({
+      servicePrincipals,
+      oauth2PermissionGrants,
+      appRoleAssignments,
+    });
+
+    const startMs = Date.now();
+    const result = analyseEntraExport(payload, { referenceDate: FIXED_DATE });
+    const elapsedMs = Date.now() - startMs;
+
+    expect(result.error).toBeUndefined();
+    expect(result.summary.totalRecords).toBe(500);
+    expect(result.summary.servicePrincipalsCount).toBe(200);
+    expect(result.summary.oauth2PermissionGrantsCount).toBe(150);
+    expect(result.summary.appRoleAssignmentsCount).toBe(150);
+    expect(result.summary.countsBySeverity.Critical).toBe(50);
+    expect(result.summary.countsBySeverity.Medium).toBe(100);
+    expect(result.summary.countsBySeverity.Low).toBe(50);
+    // High: 50 long secrets + 50 Mail.Read (grant) + 50 offline_access + 50 AllPrincipals (sensitive) + 50 Files.ReadWrite.All + 50 Mail.Read (appRole) = 300
+    expect(result.summary.countsBySeverity.High).toBe(300);
+    expect(result.summary.totalFindings).toBe(500);
+    expect(elapsedMs).toBeLessThan(2000);
+
+    // Verify deterministic severity ordering
+    const order = ['Critical', 'High', 'Medium', 'Low'];
+    for (let i = 1; i < result.findings.length; i += 1) {
+      expect(order.indexOf(result.findings[i].severity)).toBeGreaterThanOrEqual(
+        order.indexOf(result.findings[i - 1].severity)
+      );
+    }
   });
 
   it('analyses the fictional sample tenant export deterministically across all severities and generates clean Markdown', () => {

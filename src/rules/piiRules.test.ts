@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { sanitiseUkPii } from './piiRules';
+import {
+  restorePiiTokens,
+  sanitiseUkPii,
+  type PiiCategoryId,
+} from './piiRules';
 import { SAMPLE_UK_SME_PROMPT } from '../data/samples';
 
 describe('piiRules - UK PII & Token Sanitiser', () => {
@@ -19,48 +23,52 @@ describe('piiRules - UK PII & Token Sanitiser', () => {
     expect(ninoCat?.uniqueCount).toBe(2);
   });
 
-  it('redacts UK postcodes regardless of spacing or case', () => {
-    const input = 'Sites: CF10 1EP, cf101ep, SW1A 1AA, M1 4BT, GIR 0AA.';
+  it('redacts UK postcodes regardless of spacing or case, including Bridgend CF31 1AA and CF311AA', () => {
+    const input =
+      'Sites: CF31 1AA, CF311AA, CF10 1EP, cf101ep, SW1A 1AA, M1 4BT, GIR 0AA, GIR0AA.';
     const result = sanitiseUkPii(input);
 
     expect(result.sanitisedText).toBe(
-      'Sites: [UK_POSTCODE_1], [UK_POSTCODE_1], [UK_POSTCODE_2], [UK_POSTCODE_3], [UK_POSTCODE_4].'
+      'Sites: [UK_POSTCODE_1], [UK_POSTCODE_1], [UK_POSTCODE_2], [UK_POSTCODE_2], [UK_POSTCODE_3], [UK_POSTCODE_4], [UK_POSTCODE_5], [UK_POSTCODE_5].'
     );
     const postcodeCat = result.categories.find((c) => c.id === 'uk_postcode');
-    expect(postcodeCat?.count).toBe(5);
-    expect(postcodeCat?.uniqueCount).toBe(4);
+    expect(postcodeCat?.count).toBe(8);
+    expect(postcodeCat?.uniqueCount).toBe(5);
   });
 
-  it('redacts UK sort codes and 8-digit bank account numbers without corrupting ISO dates or unrelated 8-digit numbers', () => {
+  it('redacts UK sort codes with dashes or spaces (20-00-00 and 20 00 00) and 8-digit bank account numbers without corrupting ordinary dates or invoice IDs', () => {
     const input =
-      'Date: 2026-04-15. Ref: 20261220. BACS sort code 20-45-67 / 87654321 and Sort code: 40 12 34, Account number: 12345678.';
+      'Date: 2026-04-15 and 15-04-26 and 01-12-25 and 15 04 26. Ref: 20261220. Invoice INV-20-00-00. BACS 20-00-00 and spaced 20 00 00 / 87654321 and Sort code: 40 12 34, Account number: 12345678.';
     const result = sanitiseUkPii(input);
 
-    expect(result.sanitisedText).toContain('Date: 2026-04-15.');
-    expect(result.sanitisedText).toContain('Ref: 20261220.');
     expect(result.sanitisedText).toContain(
-      '[UK_SORT_CODE_1] / [UK_BANK_ACCOUNT_1]'
+      'Date: 2026-04-15 and 15-04-26 and 01-12-25 and 15 04 26.'
+    );
+    expect(result.sanitisedText).toContain('Ref: 20261220.');
+    expect(result.sanitisedText).toContain('Invoice INV-20-00-00.');
+    expect(result.sanitisedText).toContain(
+      'BACS [UK_SORT_CODE_1] and spaced [UK_SORT_CODE_1] / [UK_BANK_ACCOUNT_1]'
     );
     expect(result.sanitisedText).toContain(
       'Sort code: [UK_SORT_CODE_2], Account number: [UK_BANK_ACCOUNT_2].'
     );
 
     const bankCat = result.categories.find((c) => c.id === 'uk_bank_details');
-    expect(bankCat?.count).toBe(4);
+    expect(bankCat?.count).toBe(5);
     expect(bankCat?.uniqueCount).toBe(4);
   });
 
-  it('redacts UK mobile and landline phone numbers and normalises +44 equivalents', () => {
+  it('redacts UK landlines (e.g. 01656 123456), +44 and 07 mobiles, and preserves outer prose parentheses', () => {
     const input =
-      'Call +44 7700 900123 or 07700900123, Cardiff 029 2018 0456, Manchester (0161) 496 0123, or +44 (0) 20 7946 0123.';
+      'Call +44 7700 900123, +447700900123, or 07700900123; Bridgend 01656 123456 and (01656) 123456 and +44 (0) 1656 123456; office (01656 123456); Cardiff 029 2018 0456; Manchester (0161) 496 0123; Brampton 016977 2345; or +44 (0) 20 7946 0123.';
     const result = sanitiseUkPii(input);
 
     expect(result.sanitisedText).toBe(
-      'Call [UK_PHONE_1] or [UK_PHONE_1], Cardiff [UK_PHONE_2], Manchester [UK_PHONE_3], or [UK_PHONE_4].'
+      'Call [UK_PHONE_1], [UK_PHONE_1], or [UK_PHONE_1]; Bridgend [UK_PHONE_2] and [UK_PHONE_2] and [UK_PHONE_2]; office ([UK_PHONE_2]); Cardiff [UK_PHONE_3]; Manchester [UK_PHONE_4]; Brampton [UK_PHONE_5]; or [UK_PHONE_6].'
     );
     const phoneCat = result.categories.find((c) => c.id === 'uk_phone');
-    expect(phoneCat?.count).toBe(5);
-    expect(phoneCat?.uniqueCount).toBe(4);
+    expect(phoneCat?.count).toBe(11);
+    expect(phoneCat?.uniqueCount).toBe(6);
   });
 
   it('redacts email addresses case-insensitively with stable tokens', () => {
@@ -155,11 +163,93 @@ describe('piiRules - UK PII & Token Sanitiser', () => {
     expect(result.sanitisedText).not.toContain('\u2014');
   });
 
+  it('avoids false positives on ordinary dates, invoice IDs, invalid single-letter postcodes, and software version numbers', () => {
+    const input = [
+      'Dates: 2026-12-20, 15-04-26, 01-12-25, 15/04/2026, Date: 20-12-26, 15 04 26.',
+      'Bank transfer dated 20261220 for Invoice #01656123456 and Invoice 12345678.',
+      'IDs: INV-20-00-00, PO-12-34-56, INV-CF311AA, INV-B12AA, A1 2AB, P10 2AA, T1 2AB.',
+      'Versions: v1.2.3.4, version 2.4.1.0, OpenSSL 3.0.12.1, build 1.0.0.12, 0.14.2.1, 1.2.3.4-rc1, 0123.456.789.',
+    ].join('\n');
+
+    const result = sanitiseUkPii(input);
+    expect(result.totalRedactions).toBe(0);
+    expect(result.sanitisedText).toBe(input);
+  });
+
+  it('respects individual category toggles via enabledCategories', () => {
+    const input =
+      'Contact alex.morgan@cymruwidgets.example on 01656 123456 at CF31 1AA (NINO JX 48 21 90 B, sort code 20 00 00).';
+
+    const onlyEmailAndPostcode = sanitiseUkPii(input, {
+      enabledCategories: new Set<PiiCategoryId>(['email', 'uk_postcode']),
+    });
+    expect(onlyEmailAndPostcode.sanitisedText).toBe(
+      'Contact [EMAIL_1] on 01656 123456 at [UK_POSTCODE_1] (NINO JX 48 21 90 B, sort code 20 00 00).'
+    );
+    expect(onlyEmailAndPostcode.totalRedactions).toBe(2);
+
+    const bankWithoutNino = sanitiseUkPii(input, {
+      enabledCategories: ['uk_bank_details'],
+    });
+    expect(bankWithoutNino.sanitisedText).toBe(
+      'Contact alex.morgan@cymruwidgets.example on 01656 123456 at CF31 1AA (NINO JX 48 21 90 B, sort code [UK_SORT_CODE_1]).'
+    );
+    expect(bankWithoutNino.totalRedactions).toBe(1);
+
+    const noneEnabled = sanitiseUkPii(input, { enabledCategories: [] });
+    expect(noneEnabled.sanitisedText).toBe(input);
+    expect(noneEnabled.totalRedactions).toBe(0);
+    expect(Object.keys(noneEnabled.tokenMap)).toHaveLength(0);
+  });
+
+  it('restores tokens locally from the in-memory tokenMap without double substitution and reports unmatched tokens', () => {
+    const original =
+      'Please email alex.morgan@cymruwidgets.example regarding NINO JX 48 21 90 B and postcode CF31 1AA.';
+    const sanitised = sanitiseUkPii(original);
+
+    expect(sanitised.tokenMap).toEqual({
+      '[EMAIL_1]': 'alex.morgan@cymruwidgets.example',
+      '[UK_NINO_1]': 'JX 48 21 90 B',
+      '[UK_POSTCODE_1]': 'CF31 1AA',
+    });
+
+    const aiReply =
+      'Confirmed for [EMAIL_1]. Update [UK_NINO_1] and post letter to [UK_POSTCODE_1]. Copy [EMAIL_1]. Unknown ref: [EMAIL_9].';
+    const restored = restorePiiTokens(aiReply, sanitised.tokenMap);
+
+    expect(restored.restoredText).toBe(
+      'Confirmed for alex.morgan@cymruwidgets.example. Update JX 48 21 90 B and post letter to CF31 1AA. Copy alex.morgan@cymruwidgets.example. Unknown ref: [EMAIL_9].'
+    );
+    expect(restored.restoredCount).toBe(4);
+    expect(restored.unmatchedTokens).toEqual(['[EMAIL_9]']);
+
+    // Single-pass safety: if a mapped value itself contains another token string, do not re-expand it
+    const nonRecursive = restorePiiTokens(
+      '[EMAIL_1] and [EMAIL_2]',
+      new Map<string, string>([
+        ['[EMAIL_1]', 'literal-[EMAIL_2]'],
+        ['[EMAIL_2]', 'second@example.test'],
+      ])
+    );
+    expect(nonRecursive.restoredText).toBe(
+      'literal-[EMAIL_2] and second@example.test'
+    );
+    expect(nonRecursive.restoredCount).toBe(2);
+
+    // Empty input
+    expect(restorePiiTokens('', sanitised.tokenMap)).toEqual({
+      restoredText: '',
+      restoredCount: 0,
+      unmatchedTokens: [],
+    });
+  });
+
   it('handles empty input gracefully', () => {
     const result = sanitiseUkPii('');
     expect(result.sanitisedText).toBe('');
     expect(result.totalRedactions).toBe(0);
     expect(result.uniqueValuesRedacted).toBe(0);
     expect(result.categories).toHaveLength(8);
+    expect(result.tokenMap).toEqual({});
   });
 });
