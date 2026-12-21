@@ -40,6 +40,22 @@
   }
 }
 
+/* Keep very long unbroken names, IDs, evidence, and result strings inside the viewport. */
+.wrap-anywhere,
+.wrap-anywhere * {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+article,
+code,
+pre,
+textarea {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  max-width: 100%;
+}
+
 .console-shell-dark {
   background-color: #0b1120;
   background-image:

@@ -97,7 +97,7 @@ export function PiiSanitiserTab() {
   return (
     <section
       aria-label="UK PII and AI Prompt Sanitiser"
-      className="space-y-6"
+      className="wrap-anywhere min-w-0 space-y-6"
     >
       <div className="rounded-xl border border-slate-200 border-t-2 border-t-sky-600 bg-white p-5 shadow-xs sm:p-6 dark:border-[#1e293b] dark:border-t-sky-400 dark:bg-[#111827] dark:shadow-lg dark:shadow-slate-950/40">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
@@ -171,7 +171,7 @@ export function PiiSanitiserTab() {
                 setCopyStatus('idle');
               }}
               placeholder="Paste text, support tickets, logs, or draft AI prompts here to redact UK PII and secrets locally..."
-              className="font-mono w-full flex-1 rounded-lg border border-slate-300 bg-white p-3 text-xs leading-relaxed text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20 focus:outline-none dark:border-[#1e293b] dark:bg-[#060b16] dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-sky-400"
+              className="wrap-anywhere font-mono w-full min-w-0 flex-1 rounded-lg border border-slate-300 bg-white p-3 text-xs leading-relaxed text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20 focus:outline-none dark:border-[#1e293b] dark:bg-[#060b16] dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-sky-400"
             />
           </div>
 
@@ -202,7 +202,7 @@ export function PiiSanitiserTab() {
               readOnly
               value={result.sanitisedText}
               placeholder="Sanitised output with deterministic tokens such as [UK_NINO_1], [EMAIL_1], and [AZURE_GUID_1] will appear here automatically..."
-              className="font-mono w-full flex-1 rounded-lg border border-slate-300 bg-slate-50 p-3 text-xs leading-relaxed text-slate-900 placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none dark:border-[#1e293b] dark:bg-[#060b16] dark:text-emerald-300 dark:placeholder:text-slate-500"
+              className="wrap-anywhere font-mono w-full min-w-0 flex-1 rounded-lg border border-slate-300 bg-slate-50 p-3 text-xs leading-relaxed text-slate-900 placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none dark:border-[#1e293b] dark:bg-[#060b16] dark:text-emerald-300 dark:placeholder:text-slate-500"
             />
           </div>
         </div>
@@ -270,7 +270,7 @@ export function PiiSanitiserTab() {
                       onChange={() => handleToggleCategory(cat.id)}
                       className="mt-0.5 h-3.5 w-3.5 rounded border-slate-300 text-sky-600 focus:ring-sky-500 dark:border-slate-600 dark:bg-[#060b16]"
                     />
-                    <span>{cat.label}</span>
+                    <span className="wrap-anywhere min-w-0">{cat.label}</span>
                   </span>
                   <span
                     className={`rounded-full px-2 py-0.5 text-xs font-bold tabular-nums ${
@@ -375,7 +375,7 @@ export function PiiSanitiserTab() {
                 setRestoreCopyStatus('idle');
               }}
               placeholder="Paste the AI's response here (e.g. 'Please contact [EMAIL_1] regarding [UK_NINO_1] at [UK_POSTCODE_1].')..."
-              className="font-mono w-full flex-1 rounded-lg border border-slate-300 bg-white p-3 text-xs leading-relaxed text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20 focus:outline-none dark:border-[#1e293b] dark:bg-[#060b16] dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-sky-400"
+              className="wrap-anywhere font-mono w-full min-w-0 flex-1 rounded-lg border border-slate-300 bg-white p-3 text-xs leading-relaxed text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20 focus:outline-none dark:border-[#1e293b] dark:bg-[#060b16] dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-sky-400"
             />
           </div>
 
@@ -406,7 +406,7 @@ export function PiiSanitiserTab() {
               readOnly
               value={restoreResult.restoredText}
               placeholder="Restored text with original local values swapped back in will appear here..."
-              className="font-mono w-full flex-1 rounded-lg border border-slate-300 bg-slate-50 p-3 text-xs leading-relaxed text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:outline-none dark:border-[#1e293b] dark:bg-[#060b16] dark:text-slate-100 dark:placeholder:text-slate-500"
+              className="wrap-anywhere font-mono w-full min-w-0 flex-1 rounded-lg border border-slate-300 bg-slate-50 p-3 text-xs leading-relaxed text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:outline-none dark:border-[#1e293b] dark:bg-[#060b16] dark:text-slate-100 dark:placeholder:text-slate-500"
             />
           </div>
         </div>
@@ -414,7 +414,7 @@ export function PiiSanitiserTab() {
         {restoreResult.unmatchedTokens.length > 0 && (
           <div
             role="status"
-            className="mt-3 rounded-lg border border-amber-200 bg-amber-50/80 px-3.5 py-2.5 text-xs text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/12 dark:text-amber-200"
+            className="wrap-anywhere mt-3 rounded-lg border border-amber-200 bg-amber-50/80 px-3.5 py-2.5 text-xs text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/12 dark:text-amber-200"
           >
             <strong className="font-semibold">Unmatched tokens:</strong>{' '}
             {restoreResult.unmatchedTokens.join(', ')} (not present in the

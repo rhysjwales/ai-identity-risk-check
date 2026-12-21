@@ -29,7 +29,7 @@ Includes severity filter pills (`All`, `Critical`, `High`, `Medium`, `Low`), a q
 
 ### 2. UK PII & AI Prompt Sanitiser (`src/rules/piiRules.ts`)
 
-Paste raw text, tickets, or logs (or click **Load Sample UK SME Prompt**) to redact sensitive identifiers locally into stable, deterministic numbered tokens (such as `[UK_NINO_1]`, `[EMAIL_1]`, and `[AZURE_GUID_1]`). Identical values reuse the same token so your sanitised prompt preserves context without exposing real data, with built-in false-positive guards for ordinary dates, invoice IDs, and software version numbers.
+Paste raw text, tickets, or logs (or click **Load Sample UK SME Prompt**) to redact sensitive identifiers locally into stable, deterministic numbered tokens (such as `[UK_NINO_1]`, `[EMAIL_1]`, and `[AZURE_GUID_1]`). Identical values reuse the same token so your sanitised prompt preserves context without exposing real data, with built-in false-positive guards for ordinary dates, invoice IDs, and software version numbers. Generated tokens skip any literal placeholder-like strings already present in the input so Restore cannot swap in the wrong original value.
 
 Supported categories (each individually toggleable via checkboxes):
 

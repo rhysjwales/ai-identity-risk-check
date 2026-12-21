@@ -10,6 +10,8 @@ When text is sanitised, candidate matches are collected for each enabled categor
 
 Identical values (after category normalisation) always reuse the same numbered token so your prompt keeps its structure and cross-references intact.
 
+If the original text already contains a literal placeholder-like string such as `[EMAIL_1]`, newly generated tokens skip that number (the first real email becomes `[EMAIL_2]`, or the next free number). Restore therefore never swaps a literal placeholder for a different original value.
+
 | Category ID | UI Label | Token Format | Match Priority | Normalisation for Deduplication |
 | --- | --- | --- | --- | --- |
 | `api_token` | API Keys & Tokens | `[API_TOKEN_1]` | 1 | Exact match (case-sensitive) |
@@ -78,6 +80,7 @@ All examples below use 100% fictional data adapted from `src/data/samples.ts` an
 ### 6. IPv4 Addresses (`ipv4`)
 - **Token:** `[IPV4_1]`
 - **Supported format:** Strict four-octet dotted decimals where every octet is `0` to `255` (for example, `198.51.100.42` and `10.24.8.15`).
+- IPv4 addresses immediately followed by a sentence full stop (for example, `Call 105.202.159.220.`) are redacted while the trailing full stop is preserved (`Call [IPV4_1].`).
 - Invalid octets (such as `999.10.10.1`) and 5-part dotted strings (such as `1.2.3.4.5`) are ignored.
 
 ### 7. Azure / Entra GUIDs (`azure_guid`)

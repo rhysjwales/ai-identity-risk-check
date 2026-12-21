@@ -188,7 +188,7 @@ export function App() {
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6">
+        <main className="wrap-anywhere mx-auto w-full min-w-0 max-w-6xl flex-1 px-4 py-6 sm:px-6">
           <nav
             aria-label="Tool Sections"
             role="tablist"
