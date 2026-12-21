@@ -10,13 +10,13 @@ Built for [github.com/rhysjwales](https://github.com/rhysjwales) and [rhysj.wale
 - **Zero network requests:** No backend APIs, no telemetry, no analytics, and no external CDN fonts or scripts.
 - **Strict Content Security Policy (CSP):** `index.html` enforces `default-src 'self'; connect-src 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self';`.
 - **No browser persistence:** User inputs, analysis results, and light/dark theme state are never written to `localStorage`, `sessionStorage`, `IndexedDB`, or cookies. Refreshing the page clears everything from memory.
-- **Offline-safe:** Once loaded, the application continues to operate with your network disconnected.
+- **Offline-safe:** Once loaded, the application continues to operate with your network disconnected, and includes a live header **Offline Check** pill reflecting `navigator.onLine`.
 
 ## Features
 
 ### 1. Entra & OAuth Consent Export Checker (`src/rules/entraRules.ts`)
 
-Upload or paste JSON (raw arrays, Microsoft Graph OData `{ "value": [...] }` wrappers, or combined exports) or CSV exports (including space- or semicolon-delimited `Scope` columns) of Microsoft Entra `servicePrincipals`, `oauth2PermissionGrants`, or `appRoleAssignments`, or click **Load Sample Tenant Export** to try a fictional tenant export. Built-in Microsoft Graph `appRoleId` GUID lookup ensures raw `appRoleAssignments` exports containing only GUIDs resolve and flag accurately.
+Inspect a local file in browser memory (never uploaded) or paste JSON (raw arrays, Microsoft Graph OData `{ "value": [...] }` wrappers, or combined exports) or CSV exports (including space- or semicolon-delimited `Scope` columns) of Microsoft Entra `servicePrincipals`, `oauth2PermissionGrants`, or `appRoleAssignments`, or click **Load Sample Tenant Export** to try a fictional tenant export. Built-in Microsoft Graph `appRoleId` GUID lookup ensures raw `appRoleAssignments` exports containing only GUIDs resolve and flag accurately.
 
 Deterministically flags **Critical**, **High**, **Medium**, and **Low** findings with plain-English explanations and concrete remediation steps:
 
@@ -124,4 +124,6 @@ npm run preview
 
 ## Deployment
 
-This repository includes `.github/workflows/deploy.yml` configured to test, build with base path `/ai-identity-risk-check/`, and deploy `dist/` automatically to GitHub Pages on pushes to `main`.
+`vite.config.ts` uses a relative base path (`base: './'`), so the built `dist/` bundle works identically whether dropped directly under `/tools/ai-identity-risk-check/` on [rhysj.wales](https://rhysj.wales) or published to `/ai-identity-risk-check/` on GitHub Pages.
+
+This repository also includes `.github/workflows/deploy.yml` configured to test, build, and deploy `dist/` automatically to GitHub Pages on pushes to `main`.

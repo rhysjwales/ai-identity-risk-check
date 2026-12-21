@@ -840,7 +840,10 @@ export function analyseEntraExport(
 ): EntraAnalysisResult {
   const trimmed = rawInput.trim();
   if (!trimmed) {
-    return emptyResult('json', 'Paste or upload a Microsoft Entra JSON or CSV export to analyse.');
+    return emptyResult(
+      'json',
+      'Select a local file or paste a Microsoft Entra JSON or CSV export to analyse.'
+    );
   }
 
   const referenceDate = options.referenceDate ?? new Date();

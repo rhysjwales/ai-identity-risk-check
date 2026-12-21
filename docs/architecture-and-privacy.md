@@ -46,7 +46,7 @@ ai-identity-risk-check/
 ├── index.html                        # HTML shell with strict CSP meta tag and inline SVG favicon
 ├── package.json                      # Scripts and dependencies
 ├── tsconfig.json                     # Strict TypeScript compiler configuration
-└── vite.config.ts                    # Vite + Vitest configuration (base: '/ai-identity-risk-check/')
+└── vite.config.ts                    # Vite + Vitest configuration (base: './')
 ```
 
 ## Client-Side Architecture & Data Flow
@@ -108,7 +108,7 @@ Scripts defined in `package.json`:
 3. **`deploy` job:**
    - Publishes the uploaded artifact to the `github-pages` environment (`actions/deploy-pages@v4`).
 
-Because `vite.config.ts` configures `base: '/ai-identity-risk-check/'`, all generated script and stylesheet URLs resolve cleanly under GitHub Pages project hosting (as well as locally under `/ai-identity-risk-check/`).
+Because `vite.config.ts` configures a relative base path (`base: './'`), all generated script and stylesheet URLs resolve cleanly when hosted under `/tools/ai-identity-risk-check/` on `rhysj.wales`, under `/ai-identity-risk-check/` on GitHub Pages, or from any local static HTTP server path.
 
 ## Running Offline
 
@@ -135,6 +135,6 @@ npm run build
 npm run preview
 ```
 
-Vite Preview serves the built static site locally (by default at `http://localhost:4173/ai-identity-risk-check/`).
+Vite Preview serves the built static site locally (by default at `http://localhost:4173/`).
 
-Alternatively, copy `dist/` to an offline workstation and serve it from any local static HTTP server mounted at the `/ai-identity-risk-check/` path. Avoid opening `dist/index.html` directly via a `file://` URL, as modern browsers restrict ES module `<script type="module">` loading over `file://` and expect the configured `/ai-identity-risk-check/` base path.
+Alternatively, copy `dist/` to an offline workstation and serve it from any local static HTTP server path (or drop it directly under `/tools/ai-identity-risk-check/` on a static host). Avoid opening `dist/index.html` directly via a `file://` URL, as modern browsers restrict ES module `<script type="module">` loading over `file://`.

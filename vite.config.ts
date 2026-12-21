@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
 export default defineConfig({
-  base: '/ai-identity-risk-check/',
+  base: './',
   plugins: [react(), tailwindcss()],
   test: {
     environment: 'node',
