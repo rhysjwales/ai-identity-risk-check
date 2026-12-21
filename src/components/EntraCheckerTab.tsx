@@ -221,7 +221,7 @@ export function EntraCheckerTab() {
   return (
     <section
       aria-label="Entra and OAuth Consent Export Checker"
-      className="space-y-6"
+      className="wrap-anywhere min-w-0 space-y-6"
     >
       <div className="rounded-xl border border-slate-200 border-t-2 border-t-sky-600 bg-white p-5 shadow-xs sm:p-6 dark:border-[#1e293b] dark:border-t-sky-400 dark:bg-[#111827] dark:shadow-lg dark:shadow-slate-950/40">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
@@ -304,7 +304,7 @@ export function EntraCheckerTab() {
                   Inspect local file in browser memory (never uploaded)
                 </span>
                 {localFileName && (
-                  <span className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-800 dark:border-emerald-500/40 dark:bg-emerald-500/12 dark:text-emerald-300">
+                  <span className="wrap-anywhere inline-flex max-w-full min-w-0 items-center rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-800 dark:border-emerald-500/40 dark:bg-emerald-500/12 dark:text-emerald-300">
                     In memory: {localFileName}
                   </span>
                 )}
@@ -346,7 +346,7 @@ export function EntraCheckerTab() {
             }}
             spellCheck={false}
             placeholder='Paste Microsoft Graph JSON (array, { "value": [...] }, or combined export) or CSV rows here...'
-            className="font-mono w-full rounded-lg border border-slate-300 bg-white p-3 text-xs leading-relaxed text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20 focus:outline-none dark:border-[#1e293b] dark:bg-[#060b16] dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-sky-400"
+            className="wrap-anywhere font-mono w-full min-w-0 rounded-lg border border-slate-300 bg-white p-3 text-xs leading-relaxed text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20 focus:outline-none dark:border-[#1e293b] dark:bg-[#060b16] dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-sky-400"
           />
         </div>
       </div>
@@ -354,7 +354,7 @@ export function EntraCheckerTab() {
       {analysis?.error && (
         <div
           role="alert"
-          className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800 dark:border-red-500/40 dark:bg-red-500/12 dark:text-red-300"
+          className="wrap-anywhere rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800 dark:border-red-500/40 dark:bg-red-500/12 dark:text-red-300"
         >
           <strong className="font-semibold">Unable to analyse export:</strong>{' '}
           {analysis.error}
@@ -369,7 +369,7 @@ export function EntraCheckerTab() {
                 <h3 className="text-base font-bold tracking-tight text-slate-900 dark:text-slate-100">
                   Analysis Summary
                 </h3>
-                <p className="mt-0.5 text-sm text-slate-600 dark:text-slate-400">
+                <p className="wrap-anywhere mt-0.5 text-sm text-slate-600 dark:text-slate-400">
                   Analysed {analysis.summary.totalRecords} record
                   {analysis.summary.totalRecords === 1 ? '' : 's'} (
                   {analysis.summary.servicePrincipalsCount} service principals,{' '}
@@ -546,15 +546,15 @@ export function EntraCheckerTab() {
               {filteredFindings.map((finding) => (
                 <article
                   key={finding.id}
-                  className={`rounded-xl border border-l-4 border-slate-200 bg-white p-5 shadow-xs dark:border-[#1e293b] dark:bg-[#111827] ${severityCardAccent(finding.severity)}`}
+                  className={`wrap-anywhere min-w-0 rounded-xl border border-l-4 border-slate-200 bg-white p-5 shadow-xs dark:border-[#1e293b] dark:bg-[#111827] ${severityCardAccent(finding.severity)}`}
                 >
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
                     <span
                       className={`inline-flex items-center rounded-md border px-2.5 py-0.5 text-xs font-bold uppercase tracking-wide ${severityBadgeClasses(finding.severity)}`}
                     >
                       {finding.severity}
                     </span>
-                    <h4 className="text-base font-bold text-slate-900 dark:text-slate-50">
+                    <h4 className="wrap-anywhere min-w-0 max-w-full text-base font-bold text-slate-900 dark:text-slate-50">
                       {finding.title}
                     </h4>
                     <span className="ml-auto rounded border border-slate-200 bg-slate-100 px-2 py-0.5 font-mono text-xs text-slate-600 dark:border-[#1e293b] dark:bg-[#0b1120] dark:text-slate-300">
@@ -562,38 +562,38 @@ export function EntraCheckerTab() {
                     </span>
                   </div>
 
-                  <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-slate-700 dark:text-slate-300">
-                    <span>
+                  <div className="mt-2 flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 text-sm text-slate-700 dark:text-slate-300">
+                    <span className="wrap-anywhere min-w-0 max-w-full">
                       <strong className="font-semibold text-slate-900 dark:text-slate-100">
                         Application:
                       </strong>{' '}
                       {finding.appName}
                     </span>
                     {finding.appId && (
-                      <span className="font-mono text-xs text-slate-500 dark:text-slate-400">
+                      <span className="wrap-anywhere min-w-0 max-w-full font-mono text-xs text-slate-500 dark:text-slate-400">
                         ID: {finding.appId}
                       </span>
                     )}
                   </div>
 
-                  <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-xs text-slate-800 dark:border-[#1e293b] dark:bg-[#060b16] dark:text-sky-200">
+                  <div className="wrap-anywhere mt-3 min-w-0 max-w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-xs text-slate-800 dark:border-[#1e293b] dark:bg-[#060b16] dark:text-sky-200">
                     {finding.evidence}
                   </div>
 
-                  <div className="mt-3.5 grid gap-4 sm:grid-cols-2">
-                    <div>
+                  <div className="mt-3.5 grid min-w-0 gap-4 sm:grid-cols-2">
+                    <div className="min-w-0">
                       <div className="text-[11px] font-bold tracking-wider text-slate-500 uppercase dark:text-slate-400">
                         Why It Matters
                       </div>
-                      <p className="mt-1 text-sm leading-relaxed text-slate-700 dark:text-slate-300">
+                      <p className="wrap-anywhere mt-1 text-sm leading-relaxed text-slate-700 dark:text-slate-300">
                         {finding.explanation}
                       </p>
                     </div>
-                    <div>
+                    <div className="min-w-0">
                       <div className="text-[11px] font-bold tracking-wider text-slate-500 uppercase dark:text-slate-400">
                         Recommended Remediation
                       </div>
-                      <p className="mt-1 text-sm leading-relaxed text-slate-700 dark:text-slate-300">
+                      <p className="wrap-anywhere mt-1 text-sm leading-relaxed text-slate-700 dark:text-slate-300">
                         {finding.remediation}
                       </p>
                     </div>

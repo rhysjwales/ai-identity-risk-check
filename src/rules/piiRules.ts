@@ -154,9 +154,11 @@ const INVOICE_OR_REF_PREFIX_REGEX =
 const UK_PHONE_REGEX =
   /(?<![A-Za-z0-9+])(?<![A-Za-z0-9]-)(?:(?:\+44|0044)(?:[\s-]*\(0\)|[\s-]*0)?[\s-]*(?:(?:\((?:7\d{3}|2\d|[1389]\d{2,4})\)|(?:7\d{3}|2\d|[1389]\d{2,4}))[\s-]*(?:\d{3,4}[\s-]*\d{2,4}|\d{4,6})|\d{9,10})|(?:\(0(?:7\d{3}|2\d|1\d{2,4}|3\d{2}|8\d{2})\)|0(?:7\d{3}|2\d|1\d{2,4}|3\d{2}|8\d{2}))[\s-]*(?:\d{3,4}[\s-]*\d{2,4}|\d{4,6}))(?!-[A-Za-z0-9])(?![A-Za-z0-9])/g;
 
-// Strict IPv4 address (0-255 per octet), guarded against v1.2.3.4 and prerelease suffixes like 1.2.3.4-rc1
+// Strict IPv4 address (0-255 per octet), guarded against v1.2.3.4 and prerelease suffixes like 1.2.3.4-rc1.
+// A trailing sentence full stop is allowed (e.g. "Call 105.202.159.220.") while 5-part dotted
+// strings such as 1.2.3.4.5 remain excluded via the (?!\.\d) lookahead.
 const IPV4_REGEX =
-  /(?<![A-Za-z0-9.])(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?!-[A-Za-z])(?![A-Za-z0-9.])/g;
+  /(?<![A-Za-z0-9.])(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?!-[A-Za-z])(?!\.\d)(?![A-Za-z0-9])/g;
 
 const SOFTWARE_VERSION_PREFIX_REGEX =
   /\b(?:ver(?:sion)?|rel(?:ease)?|build|rev(?:ision)?|pkg|package|sdk|cli|firmware|driver|runtime|library|module|plugin|extension|node|python|openssl|chrome|edge|firefox|windows|macos|ubuntu|kernel|dotnet|\.net|react|vite|typescript)\s*[:=#v-]?\s*$/i;
@@ -320,6 +322,33 @@ function resolveEnabledCategories(
     return new Set<PiiCategoryId>(ALL_PII_CATEGORY_IDS);
   }
   return new Set<PiiCategoryId>(options.enabledCategories);
+}
+
+function collectLiteralPlaceholderTokens(text: string): Set<string> {
+  const reserved = new Set<string>();
+  const regex = new RegExp(RESTORE_TOKEN_REGEX.source, RESTORE_TOKEN_REGEX.flags);
+  let match: RegExpExecArray | null = regex.exec(text);
+  while (match !== null) {
+    reserved.add(match[0]);
+    match = regex.exec(text);
+  }
+  return reserved;
+}
+
+function allocatePlaceholderToken(
+  prefix: string,
+  prefixCounters: Map<string, number>,
+  reservedTokens: Set<string>
+): string {
+  let nextIndex = prefixCounters.get(prefix) ?? 0;
+  let token = '';
+  do {
+    nextIndex += 1;
+    token = `[${prefix}_${nextIndex}]`;
+  } while (reservedTokens.has(token));
+  prefixCounters.set(prefix, nextIndex);
+  reservedTokens.add(token);
+  return token;
 }
 
 function collectRegexSpans(
@@ -582,6 +611,7 @@ export function sanitiseUkPii(
   const prefixCounters = new Map<string, number>();
   const valueToToken = new Map<string, string>();
   const tokenMap: Record<string, string> = {};
+  const reservedTokens = collectLiteralPlaceholderTokens(input);
   const categoryCounts = new Map<PiiCategoryId, number>();
   const categoryUniqueTokens = new Map<PiiCategoryId, Set<string>>();
 
@@ -599,9 +629,11 @@ export function sanitiseUkPii(
     let token = valueToToken.get(lookupKey);
 
     if (!token) {
-      const nextIndex = (prefixCounters.get(span.tokenPrefix) ?? 0) + 1;
-      prefixCounters.set(span.tokenPrefix, nextIndex);
-      token = `[${span.tokenPrefix}_${nextIndex}]`;
+      token = allocatePlaceholderToken(
+        span.tokenPrefix,
+        prefixCounters,
+        reservedTokens
+      );
       valueToToken.set(lookupKey, token);
       tokenMap[token] = input.slice(span.start, span.end);
     }

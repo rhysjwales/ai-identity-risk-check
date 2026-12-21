@@ -36,8 +36,11 @@ ai-identity-risk-check/
 │   │   ├── entraRules.test.ts        # Unit tests and 500-record stress test for Entra rules
 │   │   ├── piiRules.ts               # Pure UK PII sanitiser, false-positive guards, token restorer
 │   │   └── piiRules.test.ts          # Unit tests for all 8 PII categories, guards, and restoration
+│   ├── ui/
+│   │   └── layoutOverflow.test.ts    # Asserts wrap rules for long unbroken names and result cells
+│   ├── node-builtins.d.ts            # Ambient Node module types for file-based Vitest layout checks
 │   ├── App.tsx                       # Root shell, header privacy badge, in-memory dark mode, tabs
-│   ├── index.css                     # Tailwind CSS import, dark variant, system font stacks
+│   ├── index.css                     # Tailwind CSS import, dark variant, system font stacks, wrap rules
 │   ├── main.tsx                      # React 19 StrictMode entry point
 │   └── vite-env.d.ts                 # Vite TypeScript client types
 ├── AGENTS.md                         # Project specification and privacy guardrails
@@ -88,7 +91,7 @@ Scripts defined in `package.json`:
 | Command | Action |
 | --- | --- |
 | `npm run dev` | Starts the local Vite development server. |
-| `npm run test` | Runs the Vitest unit test suite (`vitest run`) across `src/rules/entraRules.test.ts` and `src/rules/piiRules.test.ts`. |
+| `npm run test` | Runs the Vitest unit test suite (`vitest run`) across `src/rules/entraRules.test.ts`, `src/rules/piiRules.test.ts`, `src/utils/offlineStatus.test.ts`, and `src/ui/layoutOverflow.test.ts`. |
 | `npm run test:watch` | Runs Vitest in interactive watch mode. |
 | `npm run build` | Type-checks with `tsc --noEmit` (strict mode) and compiles the production static bundle into `dist/`. |
 | `npm run preview` | Serves the compiled `dist/` bundle locally to verify production behaviour. |

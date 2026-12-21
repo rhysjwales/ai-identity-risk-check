@@ -91,6 +91,24 @@ describe('piiRules - UK PII & Token Sanitiser', () => {
     );
   });
 
+  it('redacts IPv4 addresses immediately followed by a trailing full stop while keeping the sentence full stop intact', () => {
+    const input = 'Call 105.202.159.220.';
+    const result = sanitiseUkPii(input);
+
+    expect(result.sanitisedText).toBe('Call [IPV4_1].');
+    expect(result.tokenMap).toEqual({
+      '[IPV4_1]': '105.202.159.220',
+    });
+    expect(result.totalRedactions).toBe(1);
+
+    const midSentence = sanitiseUkPii(
+      'Host 10.24.8.15. Next hop 198.51.100.42. Ignore 1.2.3.4.5.'
+    );
+    expect(midSentence.sanitisedText).toBe(
+      'Host [IPV4_1]. Next hop [IPV4_2]. Ignore 1.2.3.4.5.'
+    );
+  });
+
   it('redacts Azure / Entra GUIDs cleanly without triggering bank or phone patterns', () => {
     const input =
       'Tenant a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d matches A1B2C3D4-E5F6-4A7B-8C9D-0E1F2A3B4C5D.';
@@ -242,6 +260,37 @@ describe('piiRules - UK PII & Token Sanitiser', () => {
       restoredCount: 0,
       unmatchedTokens: [],
     });
+  });
+
+  it('never generates placeholder tokens that collide with literal placeholder-like strings already in the input', () => {
+    const original =
+      'Template uses [EMAIL_1] as a literal. Real contact: alex.morgan@cymruwidgets.example. Backup [EMAIL_2] stays literal.';
+    const sanitised = sanitiseUkPii(original);
+
+    expect(sanitised.sanitisedText).toBe(
+      'Template uses [EMAIL_1] as a literal. Real contact: [EMAIL_3]. Backup [EMAIL_2] stays literal.'
+    );
+    expect(sanitised.tokenMap).toEqual({
+      '[EMAIL_3]': 'alex.morgan@cymruwidgets.example',
+    });
+    expect(sanitised.tokenMap['[EMAIL_1]']).toBeUndefined();
+    expect(sanitised.tokenMap['[EMAIL_2]']).toBeUndefined();
+
+    const restoredSanitised = restorePiiTokens(
+      sanitised.sanitisedText,
+      sanitised.tokenMap
+    );
+    expect(restoredSanitised.restoredText).toBe(original);
+    expect(restoredSanitised.restoredCount).toBe(1);
+
+    const aiReply =
+      'Keep literal [EMAIL_1] and [EMAIL_2]. Reply to [EMAIL_3] please.';
+    const restoredReply = restorePiiTokens(aiReply, sanitised.tokenMap);
+    expect(restoredReply.restoredText).toBe(
+      'Keep literal [EMAIL_1] and [EMAIL_2]. Reply to alex.morgan@cymruwidgets.example please.'
+    );
+    expect(restoredReply.restoredCount).toBe(1);
+    expect(restoredReply.unmatchedTokens).toEqual(['[EMAIL_1]', '[EMAIL_2]']);
   });
 
   it('handles empty input gracefully', () => {
