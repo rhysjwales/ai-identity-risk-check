@@ -1,8 +1,32 @@
 # AI & Identity Risk Check
 
-A 100% client-side, offline-safe, zero-data-sent web tool for reviewing Microsoft Entra OAuth consent exports and sanitising UK personally identifiable information (PII) before pasting prompts into AI tools.
+AI Identity Risk Check is a browser tool with two jobs. It reviews Microsoft Entra exports for apps with risky permissions, and it hides UK personal details in text before that text is pasted into an AI tool. Everything runs in your browser.
+
+[**Try the live demo**](https://rhysj.wales/tools/ai-identity-risk-check/) | [Read the case study](https://rhysj.wales/tools/ai-identity-risk-check/case-study/) | [More of my work on rhysj.wales](https://rhysj.wales)
+
+![AI Identity Risk Check showing sample data](docs/screenshot.png)
 
 Built for [github.com/rhysjwales](https://github.com/rhysjwales) and [rhysj.wales](https://rhysj.wales).
+
+## Why it matters
+
+Granting an app permission to read everyone's mail or files can expose a whole organisation. Pasting a support ticket into an AI chat can also reveal personal data without the person noticing.
+
+## What this project shows
+
+OAuth consent and Microsoft Graph permissions, writing and testing detection rules in TypeScript, and handling sensitive files entirely in the browser.
+
+## Quick start
+
+```bash
+git clone https://github.com/rhysjwales/ai-identity-risk-check.git
+cd ai-identity-risk-check
+npm ci
+npm test
+npm run dev
+```
+
+The included sample data is fictional. No real people, companies or access records are used in the samples.
 
 ## Privacy & Security Guarantees
 
