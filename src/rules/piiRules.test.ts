@@ -23,7 +23,7 @@ describe('piiRules - UK PII & Token Sanitiser', () => {
     expect(ninoCat?.uniqueCount).toBe(2);
   });
 
-  it('redacts UK postcodes regardless of spacing or case, including Bridgend CF31 1AA and CF311AA', () => {
+  it('redacts UK postcodes regardless of spacing or case, including Neath CF31 1AA and CF311AA', () => {
     const input =
       'Sites: CF31 1AA, CF311AA, CF10 1EP, cf101ep, SW1A 1AA, M1 4BT, GIR 0AA, GIR0AA.';
     const result = sanitiseUkPii(input);
@@ -60,11 +60,11 @@ describe('piiRules - UK PII & Token Sanitiser', () => {
 
   it('redacts UK landlines (e.g. 01656 123456), +44 and 07 mobiles, and preserves outer prose parentheses', () => {
     const input =
-      'Call +44 7700 900123, +447700900123, or 07700900123; Bridgend 01656 123456 and (01656) 123456 and +44 (0) 1656 123456; office (01656 123456); Cardiff 029 2018 0456; Manchester (0161) 496 0123; Brampton 016977 2345; or +44 (0) 20 7946 0123.';
+      'Call +44 7700 900123, +447700900123, or 07700900123; Neath 01656 123456 and (01656) 123456 and +44 (0) 1656 123456; office (01656 123456); Cardiff 029 2018 0456; Manchester (0161) 496 0123; Brampton 016977 2345; or +44 (0) 20 7946 0123.';
     const result = sanitiseUkPii(input);
 
     expect(result.sanitisedText).toBe(
-      'Call [UK_PHONE_1], [UK_PHONE_1], or [UK_PHONE_1]; Bridgend [UK_PHONE_2] and [UK_PHONE_2] and [UK_PHONE_2]; office ([UK_PHONE_2]); Cardiff [UK_PHONE_3]; Manchester [UK_PHONE_4]; Brampton [UK_PHONE_5]; or [UK_PHONE_6].'
+      'Call [UK_PHONE_1], [UK_PHONE_1], or [UK_PHONE_1]; Neath [UK_PHONE_2] and [UK_PHONE_2] and [UK_PHONE_2]; office ([UK_PHONE_2]); Cardiff [UK_PHONE_3]; Manchester [UK_PHONE_4]; Brampton [UK_PHONE_5]; or [UK_PHONE_6].'
     );
     const phoneCat = result.categories.find((c) => c.id === 'uk_phone');
     expect(phoneCat?.count).toBe(11);
