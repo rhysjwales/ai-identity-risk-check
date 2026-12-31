@@ -23,9 +23,9 @@ describe('piiRules - UK PII & Token Sanitiser', () => {
     expect(ninoCat?.uniqueCount).toBe(2);
   });
 
-  it('redacts UK postcodes regardless of spacing or case, including Neath CF31 1AA and CF311AA', () => {
+  it('redacts UK postcodes regardless of spacing or case, including Neath CF62 1AA and CF621AA', () => {
     const input =
-      'Sites: CF31 1AA, CF311AA, CF10 1EP, cf101ep, SW1A 1AA, M1 4BT, GIR 0AA, GIR0AA.';
+      'Sites: CF62 1AA, CF621AA, CF10 1EP, cf101ep, SW1A 1AA, M1 4BT, GIR 0AA, GIR0AA.';
     const result = sanitiseUkPii(input);
 
     expect(result.sanitisedText).toBe(
@@ -58,9 +58,9 @@ describe('piiRules - UK PII & Token Sanitiser', () => {
     expect(bankCat?.uniqueCount).toBe(4);
   });
 
-  it('redacts UK landlines (e.g. 01656 123456), +44 and 07 mobiles, and preserves outer prose parentheses', () => {
+  it('redacts UK landlines (e.g. 01632 960123), +44 and 07 mobiles, and preserves outer prose parentheses', () => {
     const input =
-      'Call +44 7700 900123, +447700900123, or 07700900123; Neath 01656 123456 and (01656) 123456 and +44 (0) 1656 123456; office (01656 123456); Cardiff 029 2018 0456; Manchester (0161) 496 0123; Brampton 016977 2345; or +44 (0) 20 7946 0123.';
+      'Call +44 7700 900123, +447700900123, or 07700900123; Neath 01632 960123 and (01632) 960123 and +44 (0) 1632 960123; office (01632 960123); Cardiff 029 2018 0456; Manchester (0161) 496 0123; Brampton 016977 2345; or +44 (0) 20 7946 0123.';
     const result = sanitiseUkPii(input);
 
     expect(result.sanitisedText).toBe(
@@ -184,8 +184,8 @@ describe('piiRules - UK PII & Token Sanitiser', () => {
   it('avoids false positives on ordinary dates, invoice IDs, invalid single-letter postcodes, and software version numbers', () => {
     const input = [
       'Dates: 2026-12-20, 15-04-26, 01-12-25, 15/04/2026, Date: 20-12-26, 15 04 26.',
-      'Bank transfer dated 20261220 for Invoice #01656123456 and Invoice 12345678.',
-      'IDs: INV-20-00-00, PO-12-34-56, INV-CF311AA, INV-B12AA, A1 2AB, P10 2AA, T1 2AB.',
+      'Bank transfer dated 20261220 for Invoice #01632 960123 and Invoice 12345678.',
+      'IDs: INV-20-00-00, PO-12-34-56, INV-CF621AA, INV-B12AA, A1 2AB, P10 2AA, T1 2AB.',
       'Versions: v1.2.3.4, version 2.4.1.0, OpenSSL 3.0.12.1, build 1.0.0.12, 0.14.2.1, 1.2.3.4-rc1, 0123.456.789.',
     ].join('\n');
 
@@ -196,13 +196,13 @@ describe('piiRules - UK PII & Token Sanitiser', () => {
 
   it('respects individual category toggles via enabledCategories', () => {
     const input =
-      'Contact alex.morgan@cymruwidgets.example on 01656 123456 at CF31 1AA (NINO JX 48 21 90 B, sort code 20 00 00).';
+      'Contact alex.morgan@cymruwidgets.example on 01632 960123 at CF62 1AA (NINO JX 48 21 90 B, sort code 20 00 00).';
 
     const onlyEmailAndPostcode = sanitiseUkPii(input, {
       enabledCategories: new Set<PiiCategoryId>(['email', 'uk_postcode']),
     });
     expect(onlyEmailAndPostcode.sanitisedText).toBe(
-      'Contact [EMAIL_1] on 01656 123456 at [UK_POSTCODE_1] (NINO JX 48 21 90 B, sort code 20 00 00).'
+      'Contact [EMAIL_1] on 01632 960123 at [UK_POSTCODE_1] (NINO JX 48 21 90 B, sort code 20 00 00).'
     );
     expect(onlyEmailAndPostcode.totalRedactions).toBe(2);
 
@@ -210,7 +210,7 @@ describe('piiRules - UK PII & Token Sanitiser', () => {
       enabledCategories: ['uk_bank_details'],
     });
     expect(bankWithoutNino.sanitisedText).toBe(
-      'Contact alex.morgan@cymruwidgets.example on 01656 123456 at CF31 1AA (NINO JX 48 21 90 B, sort code [UK_SORT_CODE_1]).'
+      'Contact alex.morgan@cymruwidgets.example on 01632 960123 at CF62 1AA (NINO JX 48 21 90 B, sort code [UK_SORT_CODE_1]).'
     );
     expect(bankWithoutNino.totalRedactions).toBe(1);
 
@@ -222,13 +222,13 @@ describe('piiRules - UK PII & Token Sanitiser', () => {
 
   it('restores tokens locally from the in-memory tokenMap without double substitution and reports unmatched tokens', () => {
     const original =
-      'Please email alex.morgan@cymruwidgets.example regarding NINO JX 48 21 90 B and postcode CF31 1AA.';
+      'Please email alex.morgan@cymruwidgets.example regarding NINO JX 48 21 90 B and postcode CF62 1AA.';
     const sanitised = sanitiseUkPii(original);
 
     expect(sanitised.tokenMap).toEqual({
       '[EMAIL_1]': 'alex.morgan@cymruwidgets.example',
       '[UK_NINO_1]': 'JX 48 21 90 B',
-      '[UK_POSTCODE_1]': 'CF31 1AA',
+      '[UK_POSTCODE_1]': 'CF62 1AA',
     });
 
     const aiReply =
@@ -236,7 +236,7 @@ describe('piiRules - UK PII & Token Sanitiser', () => {
     const restored = restorePiiTokens(aiReply, sanitised.tokenMap);
 
     expect(restored.restoredText).toBe(
-      'Confirmed for alex.morgan@cymruwidgets.example. Update JX 48 21 90 B and post letter to CF31 1AA. Copy alex.morgan@cymruwidgets.example. Unknown ref: [EMAIL_9].'
+      'Confirmed for alex.morgan@cymruwidgets.example. Update JX 48 21 90 B and post letter to CF62 1AA. Copy alex.morgan@cymruwidgets.example. Unknown ref: [EMAIL_9].'
     );
     expect(restored.restoredCount).toBe(4);
     expect(restored.unmatchedTokens).toEqual(['[EMAIL_9]']);

@@ -154,4 +154,4 @@ npm run preview
 
 `vite.config.ts` uses a relative base path (`base: './'`), so the built `dist/` bundle works identically whether dropped directly under `/tools/ai-identity-risk-check/` on [rhysj.wales](https://rhysj.wales) or published to `/ai-identity-risk-check/` on GitHub Pages.
 
-This repository also includes `.github/workflows/deploy.yml` configured to test, build, and deploy `dist/` automatically to GitHub Pages on pushes to `main`.
+`.github/workflows/deploy.yml` tests and builds the app on every push to `main` and on pull requests. The GitHub Pages demo at [https://rhysjwales.github.io/ai-identity-risk-check/](https://rhysjwales.github.io/ai-identity-risk-check/) is served from the `gh-pages` branch.

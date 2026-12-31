@@ -44,10 +44,10 @@ All examples below use 100% fictional data adapted from `src/data/samples.ts` an
 ### 2. UK Postcodes (`uk_postcode`)
 - **Token:** `[UK_POSTCODE_1]`
 - **Supported formats:** Royal Mail / BS 7666 outward and inward codes, spaced or unspaced, case-insensitive:
-  - Spaced and unspaced: `CF10 1EP`, `cf101ep`, `CF31 1AA`, `CF311AA`, `SW1A 1AA`, `M1 4BT`
+  - Spaced and unspaced: `CF10 1EP`, `cf101ep`, `CF62 1AA`, `CF621AA`, `SW1A 1AA`, `M1 4BT`
   - Historic Girobank format: `GIR 0AA` and `GIR0AA`
 - **Area-code restriction:** Single-letter postcode areas are restricted to the 8 valid UK single-letter areas (`B`, `E`, `G`, `L`, `M`, `N`, `S`, `W`). Invalid single-letter codes such as `A1 2AB`, `P10 2AA`, or `T1 2AB` are ignored.
-- **Deduplication example:** `CF31 1AA` and `CF311AA` both map to `[UK_POSTCODE_1]`.
+- **Deduplication example:** `CF62 1AA` and `CF621AA` both map to `[UK_POSTCODE_1]`.
 
 ### 3. UK Sort Codes & 8-Digit Bank Account Numbers (`uk_bank_details`)
 - **Tokens:** `[UK_SORT_CODE_1]` and `[UK_BANK_ACCOUNT_1]`
@@ -62,14 +62,14 @@ All examples below use 100% fictional data adapted from `src/data/samples.ts` an
 ### 4. UK Phone Numbers (`uk_phone`)
 - **Token:** `[UK_PHONE_1]`
 - **Supported formats:**
-  - `+44` and `0044` international prefixes (with optional `0` or `(0)`): `+44 7700 900123`, `+447700900123`, `+44 (0) 1656 123456`, `+44 (0) 20 7946 0123`
+  - `+44` and `0044` international prefixes (with optional `0` or `(0)`): `+44 7700 900123`, `+447700900123`, `+44 (0) 1632 960123`, `+44 (0) 20 7946 0123`
   - `07` UK mobiles: `07700900123`, `07700 900123`
   - `02` UK geographic numbers: `029 2018 0456`
-  - `01` UK geographic landlines (including 4-digit, 5-digit, and 6-digit area codes, with or without parentheses around the area code): `01656 123456`, `(01656) 123456`, `(0161) 496 0123`, `016977 2345`
+  - `01` UK geographic landlines (including 4-digit, 5-digit, and 6-digit area codes, with or without parentheses around the area code): `01632 960123`, `(01632) 960123`, `(0161) 496 0123`, `016977 2345`
   - `03` and `08` non-geographic numbers (plus `09` when prefixed with `+44` or `0044`)
 - **Separators:** Spaces and hyphens are accepted. Dots are intentionally excluded so dotted version numbers (such as `0123.456.789`) are not matched.
 - **Length validation:** National significant numbers must be 9 or 10 digits (10 or 11 digits including the leading `0`), and `02`, `03`, and `07` numbers must be strictly 11 digits.
-- **Outer prose parentheses preserved:** Wrapping a phone number in prose parentheses such as `office (01656 123456)` produces `office ([UK_PHONE_1])`, whereas area-code parentheses such as `(01656) 123456` are redacted as part of the phone number.
+- **Outer prose parentheses preserved:** Wrapping a phone number in prose parentheses such as `office (01632 960123)` produces `office ([UK_PHONE_1])`, whereas area-code parentheses such as `(01632) 960123` are redacted as part of the phone number.
 - **Deduplication example:** `+44 7700 900123`, `+447700900123`, and `07700900123` all normalise to `07700900123` and share `[UK_PHONE_1]`.
 
 ### 5. Email Addresses (`email`)
@@ -108,7 +108,7 @@ To avoid corrupting ordinary business text, tickets, or technical logs, `src/rul
   - Compact 8-digit `YYYYMMDD` dates (`19000101` to `20991231`, such as `20261220`) are rejected as bank account numbers unless adjacent to a sort code or immediately preceded by an explicit account label (`account`, `acct`, `acc`, `a/c`).
   - ISO dates such as `2026-12-20` and slash dates such as `15/04/2026` do not match sort code patterns.
 - **Invoice, order, and reference numbers:**
-  - Hyphen-prefixed codes such as `INV-20-00-00`, `PO-12-34-56`, `INV-CF311AA`, and `INV-B12AA` are excluded by negative boundary checks.
+  - Hyphen-prefixed codes such as `INV-20-00-00`, `PO-12-34-56`, `INV-CF621AA`, and `INV-B12AA` are excluded by negative boundary checks.
   - Non-international phone numbers, sort codes without banking context, and 8-digit numbers without an explicit account label are suppressed when preceded by reference labels (`inv`, `invoice`, `ref`, `reference`, `order`, `ord`, `po`, `sku`, `txn`, `transaction`, `receipt`, `policy`, `claim`, `ticket`, `case`, `build`, `ver`, `version`).
 - **Software version numbers:**
   - IPv4 detection ignores `v`-prefixed versions (`v1.2.3.4`), prerelease suffixes (`1.2.3.4-rc1`), and four-part numbers preceded by software/version keywords (`version`, `ver`, `release`, `rel`, `build`, `revision`, `rev`, `pkg`, `package`, `sdk`, `cli`, `firmware`, `driver`, `runtime`, `library`, `module`, `plugin`, `extension`, `node`, `python`, `openssl`, `chrome`, `edge`, `firefox`, `windows`, `macos`, `ubuntu`, `kernel`, `dotnet`, `.net`, `react`, `vite`, `typescript`).

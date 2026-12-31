@@ -19,7 +19,7 @@ Configured in `package.json`, `tsconfig.json`, and `vite.config.ts`:
 ai-identity-risk-check/
 ├── .github/
 │   └── workflows/
-│       └── deploy.yml                # CI test, production build, and GitHub Pages deploy
+│       └── deploy.yml                # CI test and production build
 ├── docs/
 │   ├── architecture-and-privacy.md   # Technical architecture and offline guide (this file)
 │   ├── entra-export-guide.md         # Microsoft Entra PowerShell, CSV, and Graph Explorer guide
@@ -98,18 +98,9 @@ Scripts defined in `package.json`:
 
 ## GitHub Pages Deployment
 
-`.github/workflows/deploy.yml` automates testing, building, and deploying on every push to `main` (and supports manual triggers via `workflow_dispatch`):
+`.github/workflows/deploy.yml` runs on every push to `main`, on pull requests targeting `main`, and manually via `workflow_dispatch`. It checks out the repository, installs dependencies with `npm ci`, runs the unit tests with `npm run test`, and runs TypeScript checking and the production Vite build with `npm run build`.
 
-1. **Permissions & Concurrency:** Grants minimal permissions (`contents: read`, `pages: write`, `id-token: write`) and uses concurrency group `pages` with `cancel-in-progress: true`.
-2. **`build` job (`ubuntu-latest`, Node.js 22):**
-   - Checks out the repository (`actions/checkout@v4`).
-   - Sets up Node.js 22 with npm caching (`actions/setup-node@v4`).
-   - Installs dependencies cleanly (`npm ci`).
-   - Runs the unit test suite (`npm run test`).
-   - Runs TypeScript checking and the production Vite build (`npm run build`).
-   - Configures GitHub Pages (`actions/configure-pages@v5`) and uploads `dist/` (`actions/upload-pages-artifact@v3`).
-3. **`deploy` job:**
-   - Publishes the uploaded artifact to the `github-pages` environment (`actions/deploy-pages@v4`).
+The standalone GitHub Pages demo is served from the root of the `gh-pages` branch, which contains the built static files and a `.nojekyll` file.
 
 Because `vite.config.ts` configures a relative base path (`base: './'`), all generated script and stylesheet URLs resolve cleanly when hosted under `/tools/ai-identity-risk-check/` on `rhysj.wales`, under `/ai-identity-risk-check/` on GitHub Pages, or from any local static HTTP server path.
 
