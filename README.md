@@ -1,5 +1,9 @@
 # AI & Identity Risk Check
 
+
+
+> **Flagship hub:** Try the interactive cyber defence game, Identity Drill and offline Audit Workbench in [Agent Gate Audit Workbench](https://rhysj.wales/tools/agent-gate/?tab=audit) on [rhysj.wales](https://rhysj.wales/tools/agent-gate/).
+
 AI Identity Risk Check is a browser tool with two jobs. It reviews Microsoft Entra exports for apps with risky permissions, and it hides UK personal details in text before that text is pasted into an AI tool. Everything runs in your browser.
 
 [**Try the live demo**](https://rhysj.wales/tools/ai-identity-risk-check/) | [Read the case study](https://rhysj.wales/tools/ai-identity-risk-check/case-study/) | [More of my work on rhysj.wales](https://rhysj.wales)
